@@ -1,0 +1,554 @@
+@import "tailwindcss";
+
+*, ::before, ::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  width: 100%;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  scroll-behavior: smooth;
+  background-color: #f8fafc;
+}
+
+@keyframes wobble {
+  0% { transform: scale(1.025); }
+  25% { transform: scale(1); }
+  75% { transform: scale(1.025); }
+  100% { transform: scale(1); }
+}
+
+.animate-wobble {
+  animation: wobble 0.3s ease-in;
+}
+
+/* Custom Sleek Scrollbar */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.custom-scrollbar-light::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar-light::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.custom-scrollbar-light::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.custom-scrollbar-light::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+/* ====================================================
+   Admin Sidebar White Background & Maroon (#5A0000) Active/Hover
+   ==================================================== */
+.sidebar {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border-right: 1px solid #e2e8f0 !important;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.04) !important;
+}
+
+.sidebar .sidebar-brand {
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+.sidebar .brand-mark {
+  background: #5A0000 !important;
+  box-shadow: 0 4px 14px rgba(90, 0, 0, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.sidebar .brand-title {
+  color: #0f172a !important;
+}
+
+.sidebar .brand-title span {
+  color: #5A0000 !important;
+}
+
+.sidebar .nav-label {
+  color: #94a3b8 !important;
+}
+
+.sidebar nav {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important; /* Compact, clean gap between modules */
+  padding-top: 6px !important;
+  padding-bottom: 12px !important;
+}
+
+.sidebar .nav-group {
+  width: 100%;
+  margin-top: 1px !important;
+  margin-bottom: 1px !important;
+}
+
+.sidebar .nav-group > a,
+.sidebar .nav-group > button {
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-height: 38px !important; /* Sleek, compact height */
+  padding-top: 7px !important;
+  padding-bottom: 7px !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  gap: 11px !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+  color: #475569 !important;
+  background: transparent !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  transition: all 0.18s ease !important;
+}
+
+.sidebar .nav-group > a:hover,
+.sidebar .nav-group > button:hover {
+  background: #5A0000 !important;
+  color: #ffffff !important;
+}
+
+.sidebar .nav-group > a.active,
+.sidebar .nav-group > button.active {
+  background: #5A0000 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 3px 10px rgba(90, 0, 0, 0.2) !important;
+}
+
+/* Compact balanced icon styles */
+.sidebar .nav-group svg {
+  margin-top: 0px !important;
+  margin-bottom: 0px !important;
+  flex-shrink: 0 !important;
+  width: 18px !important;
+  height: 18px !important;
+  color: #64748b !important;
+  opacity: 1 !important;
+  transition: color 0.18s ease !important;
+}
+
+.sidebar .nav-group > a:hover svg,
+.sidebar .nav-group > button:hover svg,
+.sidebar .nav-group > a.active svg,
+.sidebar .nav-group > button.active svg {
+  color: #ffffff !important;
+}
+
+.sidebar .nav-chevron svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: #94a3b8 !important;
+  transition: color 0.18s ease !important;
+}
+
+.sidebar .nav-group > button:hover .nav-chevron svg,
+.sidebar .nav-group > button.active .nav-chevron svg {
+  color: #ffffff !important;
+}
+
+/* Compact Submenu container and items */
+.sidebar .submenu {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  margin-top: 3px !important;
+  margin-bottom: 4px !important;
+  margin-left: 18px !important;
+  padding-left: 10px !important;
+  border-left: 2px solid #e2e8f0 !important;
+}
+
+.sidebar .submenu a {
+  display: flex !important;
+  align-items: center !important;
+  min-height: 30px !important;
+  padding-top: 5px !important;
+  padding-bottom: 5px !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  gap: 9px !important;
+  border-radius: 6px !important;
+  box-sizing: border-box !important;
+  font-size: 12.5px !important;
+  color: #64748b !important;
+  background: transparent !important;
+  transition: all 0.15s ease !important;
+}
+
+.sidebar .submenu a:hover {
+  background: #5A0000 !important;
+  color: #ffffff !important;
+}
+
+.sidebar .submenu a.selected,
+.sidebar .submenu a.active {
+  background: #5A0000 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 6px rgba(90, 0, 0, 0.18) !important;
+}
+
+.sidebar .submenu a i {
+  width: 6px !important;
+  height: 6px !important;
+  border-color: #94a3b8 !important;
+  transition: all 0.15s ease !important;
+}
+
+.sidebar .submenu a:hover i,
+.sidebar .submenu a.selected i,
+.sidebar .submenu a.active i {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+.sidebar .sidebar-bottom {
+  height: 56px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+
+.sidebar .sidebar-bottom strong {
+  color: #0f172a !important;
+  font-size: 13.5px !important;
+}
+
+.sidebar .sidebar-bottom small {
+  color: #64748b !important;
+  font-size: 11px !important;
+}
+
+.sidebar .sidebar-bottom .avatar {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 13px !important;
+  border-radius: 8px !important;
+  background: #5A0000 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(90, 0, 0, 0.2) !important;
+}
+
+.sidebar .sidebar-bottom .logout {
+  color: #64748b !important;
+  border-radius: 8px !important;
+  transition: all 0.2s ease !important;
+}
+
+.sidebar .sidebar-bottom .logout:hover {
+  color: #ffffff !important;
+  background: #5A0000 !important;
+}
+
+/* ====================================================
+   Dashboard Top Metric Cards (Generous Internal Padding & Positioning)
+   ==================================================== */
+.dashboard-metrics-grid {
+  display: grid !important;
+  grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  margin-top: 4px !important;
+  margin-bottom: 20px !important;
+  width: 100% !important;
+}
+
+@media (min-width: 640px) {
+  .dashboard-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dashboard-metrics-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+.dashboard-metric-card {
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-height: 138px !important; /* Reduced height as requested */
+  padding: 18px 24px !important; /* Balanced compact vertical padding */
+  border-radius: 20px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12) !important;
+  box-sizing: border-box !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.dashboard-metric-card:hover {
+  transform: translateY(-3px) !important;
+  box-shadow: 0 16px 32px -6px rgba(0, 0, 0, 0.18) !important;
+}
+
+.dashboard-metric-card .card-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 12px !important;
+}
+
+.dashboard-metric-card .card-title {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  color: rgba(255, 255, 255, 0.95) !important;
+}
+
+.dashboard-metric-card .card-bottom {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+}
+
+.dashboard-metric-card .card-icon-box {
+  width: 52px !important;
+  height: 52px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(10px) !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.2) !important;
+  flex-shrink: 0 !important;
+}
+
+.dashboard-metric-card .card-icon-box .metric-svg-icon {
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.dashboard-metric-card .card-icon-box .metric-wave-icon {
+  width: 44px !important;
+  height: 24px !important;
+}
+
+.dashboard-metric-card .card-value-box {
+  text-align: right !important;
+}
+
+.dashboard-metric-card .card-value {
+  font-size: clamp(20px, 2vw, 26px) !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  color: #ffffff !important;
+  letter-spacing: -0.01em !important;
+}
+
+.dashboard-metric-card .card-subtext {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  margin-top: 3px !important;
+}
+
+/* ====================================================
+   Second Row KPI Metric Cards (Generous Inward Margin/Padding)
+   ==================================================== */
+.dashboard-kpi-card {
+  padding: 18px 26px !important; /* Compact vertical padding & generous horizontal padding */
+  min-height: 138px !important; /* Identical sleek reduced height */
+}
+
+.dashboard-kpi-card .card-top-title {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  padding-left: 2px !important;
+}
+
+.dashboard-kpi-card .card-title {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+.dashboard-kpi-card .card-middle-value {
+  margin-top: 6px !important;
+  margin-bottom: 8px !important;
+  width: 100% !important;
+  padding-left: 2px !important;
+}
+
+.dashboard-kpi-card .card-value {
+  font-size: clamp(20px, 1.9vw, 24px) !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  color: #ffffff !important;
+  letter-spacing: -0.01em !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+
+.dashboard-kpi-card .card-bottom-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  padding-left: 2px !important;
+}
+
+.dashboard-kpi-card .card-subtext {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  text-align: left !important;
+  margin: 0 !important;
+}
+
+.dashboard-kpi-card .card-icon-box {
+  width: 42px !important;
+  height: 42px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(10px) !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.2) !important;
+  flex-shrink: 0 !important;
+}
+
+.dashboard-kpi-card .card-icon-box .metric-svg-icon {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+.plot-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 0.75rem;
+}
+
+/* ====================================================
+   Universal Print Styles for Complete Data Visibility
+   ==================================================== */
+@media print {
+  @page {
+    size: landscape;
+    margin: 8mm 6mm;
+  }
+
+  html, body {
+    width: 100% !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10.5px !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Force hide all sidebars, headers, floating menus and elements marked print:hidden */
+  aside,
+  nav,
+  header,
+  .print\:hidden,
+  .no-print,
+  [data-print="hidden"] {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Ensure containers take 100% page width without restriction */
+  #root,
+  main,
+  .max-w-6xl,
+  .max-w-7xl,
+  .print-area {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  /* Never clip tables or horizontal overflow */
+  .overflow-x-auto,
+  .overflow-hidden,
+  .overflow-y-auto {
+    overflow: visible !important;
+    max-width: 100% !important;
+  }
+
+  table {
+    width: 100% !important;
+    min-width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto;
+    font-size: 10px !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+    page-break-after: auto !important;
+  }
+
+  th, td {
+    padding: 5px 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+
+  th {
+    background-color: #f1f5f9 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    font-weight: 700 !important;
+  }
+
+  /* Badges and tags keep colors on paper */
+  span, .badge {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
