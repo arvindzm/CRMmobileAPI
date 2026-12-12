@@ -17,6 +17,21 @@ import hrmsApi from "../services/hrmsApi";
 import AttendanceCalendarGrid from "../components/AttendanceCalendarGrid";
 import { FeedbackBanner, KpiCard, LoadingState } from "../components/HrmsUi";
 
+const IST_TIMEZONE = "Asia/Kolkata";
+
+function toIstYmd(value = new Date()) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
 function formatTime12(value) {
   if (!value) return "—";
   const d = new Date(value);
@@ -85,11 +100,12 @@ export default function EmployeeAttendance() {
   // Regularization modal
   const [regModal, setRegModal] = useState(false);
   const [regForm, setRegForm] = useState({
-    workDate: now.toISOString().slice(0, 10),
+    workDate: toIstYmd(now),
     requestedStatus: "Present",
     checkOutTime: "",
     reason: "",
   });
+  const [crossMonthRegRecord, setCrossMonthRegRecord] = useState(null);
 
   const loadAttendance = useCallback(async () => {
     setLoading(true);
@@ -481,10 +497,47 @@ export default function EmployeeAttendance() {
     const [y, m, d] = ymd.split("-").map(Number);
     const [hh, mm] = hhmm.split(":").map(Number);
     if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return null;
-    return new Date(y, m - 1, d, hh, mm, 0, 0);
+    const dt = new Date(
+      `${ymd}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`
+    );
+    return Number.isNaN(dt.getTime()) ? null : dt;
   };
 
-  const regDateRecord = (data?.records || []).find((r) => r.workDate === regForm.workDate) || null;
+  useEffect(() => {
+    if (!regModal || !/^\d{4}-\d{2}-\d{2}$/.test(regForm.workDate || "")) {
+      setCrossMonthRegRecord(null);
+      return undefined;
+    }
+    const [ry, rm] = regForm.workDate.split("-").map(Number);
+    if (ry === year && rm === month) {
+      setCrossMonthRegRecord(null);
+      return undefined;
+    }
+    let active = true;
+    hrmsApi
+      .getMyAttendance({ month: rm, year: ry, _t: Date.now() })
+      .then((res) => {
+        if (!active) return;
+        const found = (res?.data?.records || []).find((r) => r.workDate === regForm.workDate) || null;
+        setCrossMonthRegRecord(found);
+      })
+      .catch(() => {
+        if (active) setCrossMonthRegRecord(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [regModal, regForm.workDate, year, month]);
+
+  const regDateRecord = useMemo(() => {
+    if (!regForm.workDate) return null;
+    const [ry, rm] = regForm.workDate.split("-").map(Number);
+    if (ry === year && rm === month) {
+      return (data?.records || []).find((r) => r.workDate === regForm.workDate) || null;
+    }
+    return crossMonthRegRecord;
+  }, [data?.records, regForm.workDate, year, month, crossMonthRegRecord]);
+
   const regPreviewOut = buildLocalDateTime(regForm.workDate, regForm.checkOutTime);
   const regCheckInDate = regDateRecord?.checkInAt ? new Date(regDateRecord.checkInAt) : null;
   const regInvalidCheckOut = Boolean(
@@ -528,7 +581,7 @@ export default function EmployeeAttendance() {
 
   const openMissedCheckOutModal = (rec) => {
     setRegForm({
-      workDate: rec?.workDate || new Date().toISOString().slice(0, 10),
+      workDate: rec?.workDate || toIstYmd(),
       requestedStatus: "Present",
       checkOutTime: "",
       reason: "",
@@ -1330,6 +1383,7 @@ export default function EmployeeAttendance() {
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Actual Check-Out Time (For Missed Check-Out)
+                  <span className="ml-1.5 font-normal text-slate-400">(24-hr IST, e.g. 18:40 = 06:40 PM)</span>
                 </label>
                 <input
                   type="time"

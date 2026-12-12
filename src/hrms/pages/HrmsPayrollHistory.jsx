@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Eye, X, History } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
 import {
@@ -24,6 +24,7 @@ export default function HrmsPayrollHistory() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [proofUrl, setProofUrl] = useState("");
 
   const loadMeta = useCallback(async () => {
     try {
@@ -58,12 +59,49 @@ export default function HrmsPayrollHistory() {
   }, [filters]);
 
   useEffect(() => {
-    loadMeta();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadMeta();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadMeta]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    const fileId = detail?.paymentId?.paymentScreenshotFileId;
+    if (!fileId) return undefined;
+
+    hrmsApi
+      .fetchPhotoBlobUrl(fileId, false)
+      .then((url) => {
+        if (active) {
+          objectUrl = url;
+          setProofUrl(url);
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      setProofUrl("");
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [detail?.paymentId?.paymentScreenshotFileId]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -148,14 +186,41 @@ export default function HrmsPayrollHistory() {
               <button type="button" onClick={() => setDetail(null)} className="text-slate-400 cursor-pointer"><X size={16} /></button>
             </div>
             <p>Status: <StatusBadge status={detail.status} /></p>
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-              <div>Basic Earned: <strong>₹{detail.earnings?.basicEarned}</strong> | HRA Earned: <strong>₹{detail.earnings?.hraEarned}</strong></div>
-              <div>Overtime ({detail.attendanceSummary?.approvedOvertimeHours}h): <strong>₹{detail.earnings?.overtimeAmount}</strong></div>
-              <div>Deductions: <strong>₹{detail.deductionsBreakdown?.totalDeductions}</strong> | Net Payable: <strong className="text-emerald-700">₹{detail.netPayable}</strong></div>
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+              <div>Gross Salary: <strong>₹{detail.salarySnapshot?.grossSalary ?? detail.earnings?.grossEarned ?? 0}</strong> | Basic Earned: <strong>₹{detail.earnings?.basicEarned}</strong> | HRA Earned: <strong>₹{detail.earnings?.hraEarned}</strong></div>
+              <div>Overtime ({detail.attendanceSummary?.approvedOvertimeHours || 0}h): <strong>₹{detail.earnings?.overtimeAmount || 0}</strong></div>
+              <div className="grid grid-cols-2 gap-1 pt-1 border-t border-slate-200/70">
+                <div>Half-Day Deduction: <strong className="text-amber-700">₹{detail.deductionsBreakdown?.halfDayDeduction ?? 0}</strong></div>
+                <div>Absent / LOP Deduction: <strong className="text-rose-700">₹{detail.deductionsBreakdown?.absentLopDeduction ?? detail.deductionsBreakdown?.lopDeduction ?? 0}</strong></div>
+                <div>Other Deductions: <strong>₹{detail.deductionsBreakdown?.otherDeductions ?? detail.deductionsBreakdown?.structureDeductions ?? 0}</strong></div>
+                <div>Total Deductions: <strong className="text-rose-700">₹{detail.deductionsBreakdown?.totalDeductions ?? 0}</strong></div>
+              </div>
+              <div className="pt-1 border-t border-slate-200/70">Net Payable: <strong className="text-emerald-700">₹{detail.netPayable}</strong></div>
             </div>
             {detail.paymentId && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                Payment: <strong>{detail.paymentId.paymentDate}</strong> • {detail.paymentId.paymentMode} • Ref: <span className="font-mono">{detail.paymentId.transactionRef}</span>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                <div>
+                  Paid <strong>₹{Number(detail.paymentId.amountPaid || 0).toLocaleString("en-IN")}</strong> on <strong>{detail.paymentId.paymentDate}</strong> • {detail.paymentId.paymentMode} • Ref: <span className="font-mono">{detail.paymentId.transactionRef}</span>
+                </div>
+                {detail.paymentId.remarks && (
+                  <div className="text-slate-600">Remarks: {detail.paymentId.remarks}</div>
+                )}
+                {detail.paymentId.paymentScreenshotFileId ? (
+                  <div className="space-y-1.5">
+                    {proofUrl && (
+                      <img src={proofUrl} alt="Payment proof" className="max-h-36 rounded-lg border border-emerald-200 object-contain bg-white" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => hrmsApi.openPrivateFile(detail.paymentId.paymentScreenshotFileId, `payment-${detail.paymentId.transactionRef}`)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      View Screenshot
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500">No screenshot attached (historical record).</div>
+                )}
               </div>
             )}
           </div>

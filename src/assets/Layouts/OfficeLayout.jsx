@@ -60,6 +60,7 @@ export default function OfficeLayout() {
       {/* Dynamic Sidebar based on permissions (kept mounted across refreshes) */}
       <OfficeSidebar
         permissionVersion={permissionVersion}
+        currentUser={liveUser}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
       />

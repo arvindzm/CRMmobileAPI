@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Check, X as XIcon, TimerReset, Clock, CheckCircle2 } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
@@ -48,7 +48,15 @@ export default function HrmsOvertime() {
   }, [filters]);
 
   useEffect(() => {
-    loadAll();
+    let cancelled = false;
+
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadAll();
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const handleSubmit = async (e) => {
@@ -141,7 +149,7 @@ export default function HrmsOvertime() {
                   <tr>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3">Employee</th>
-                    <th className="py-2.5 px-3">Requested / Approved</th>
+                    <th className="py-2.5 px-3">Calculated / Requested / Approved</th>
                     <th className="py-2.5 px-3">Reason</th>
                     <th className="py-2.5 px-3">Status</th>
                     <th className="py-2.5 px-3 text-right">Actions</th>
@@ -152,7 +160,13 @@ export default function HrmsOvertime() {
                     <tr key={r._id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3 font-mono">{r.workDate}</td>
                       <td className="py-2.5 px-3 font-bold">{r.employeeId?.fullName || "—"} ({r.employeeId?.employeeCode})</td>
-                      <td className="py-2.5 px-3 font-mono">{r.requestedHours}h / <strong className="text-emerald-700">{r.approvedHours || 0}h</strong></td>
+                      <td className="py-2.5 px-3 font-mono">
+                        <span className="text-slate-600">{r.calculatedHours ?? 0}h</span>
+                        {" / "}
+                        <span>{r.requestedHours}h</span>
+                        {" / "}
+                        <strong className="text-emerald-700">{r.approvedHours || 0}h</strong>
+                      </td>
                       <td className="py-2.5 px-3 text-slate-600">{r.reason}</td>
                       <td className="py-2.5 px-3"><StatusBadge status={r.status} /></td>
                       <td className="py-2.5 px-3 text-right space-x-1">

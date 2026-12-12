@@ -162,7 +162,8 @@ export default function AttendanceCalendarGrid({
       dateStr,
       dow,
       wk: WEEKDAYS[dow],
-      isWeekend: dow === 0 || dow === 6,
+      isSunday: dow === 0,
+      isWeekend: dow === 6,
     };
   });
 
@@ -211,8 +212,8 @@ export default function AttendanceCalendarGrid({
 
             {dayColumns.map((col) => {
               const rec = selfEmp?.days?.[col.dateStr];
-              const holidayName = holidayMap.get(col.dateStr);
-              const leaveApp = !rec ? findApprovedLeaveForDate(selfEmp, col.dateStr) : null;
+              const holidayName = holidayMap.get(col.dateStr) || (col.isSunday ? "Holiday" : null);
+              const leaveApp = !rec && !holidayName ? findApprovedLeaveForDate(selfEmp, col.dateStr) : null;
               const isAbsentUnmarked = !rec && !leaveApp && isPastUnmarkedAbsent(selfEmp, col.dateStr, col.isWeekend, holidayName);
               const meta = rec ? CODE_MAP[rec.status] || { code: "?", cls: "bg-slate-100 text-slate-700", cardCls: "border-slate-200 bg-white" } : null;
               const isToday = col.dateStr === todayStr;
@@ -379,7 +380,7 @@ export default function AttendanceCalendarGrid({
                   <th
                     key={col.dateStr}
                     className={`py-1.5 px-1 text-center font-bold min-w-[28px] ${
-                      col.isWeekend ? "text-rose-600" : "text-slate-600"
+                      col.isSunday || col.isWeekend ? "text-rose-600" : "text-slate-600"
                     }`}
                   >
                     <div>{col.day}</div>
@@ -405,8 +406,8 @@ export default function AttendanceCalendarGrid({
                   <td className="py-2 px-2.5 text-slate-600 border-r border-slate-200">{emp.departmentName || "—"}</td>
                   {dayColumns.map((col) => {
                     const rec = emp.days?.[col.dateStr];
-                    const holidayName = holidayMap.get(col.dateStr);
-                    const leaveApp = !rec ? findApprovedLeaveForDate(emp, col.dateStr) : null;
+                    const holidayName = holidayMap.get(col.dateStr) || (col.isSunday ? "Holiday" : null);
+                    const leaveApp = !rec && !holidayName ? findApprovedLeaveForDate(emp, col.dateStr) : null;
                     const isAbsentUnmarked = !rec && !leaveApp && isPastUnmarkedAbsent(emp, col.dateStr, col.isWeekend, holidayName);
                     const isHoveredCell =
                       hovered?.emp?.employeeId === emp.employeeId && hovered?.dateStr === col.dateStr;

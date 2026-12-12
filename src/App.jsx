@@ -1,6 +1,6 @@
 import React from "react";
 import ProtectedRoute from "./ProtectedRoute";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 
 // Existing Login Page
 import Login from "./login/login.jsx";
@@ -85,6 +85,33 @@ import BalanceSheet from "./assets/pages/admin/accounts/BalanceSheet.jsx";
 // Reports Module
 import ReportsPage from "./assets/pages/admin/reports/ReportsPage.jsx";
 
+const OFFICE_REPORT_PERMISSIONS = {
+  "payout-report": "report_payout_view",
+  "direct-payout-report": "report_direct_payout_view",
+  "monthly-payout-report": "report_monthly_payout_view",
+  "club-income-statement": "report_club_income_view",
+  "payment-collection": "report_payment_collection_view",
+  "due-installment-statement": "report_due_installment_view",
+  "bounced-cheques": "report_bounced_cheque_view",
+  "bank-statement": "report_bank_statement_view",
+  "self-team-business": "report_self_team_business_view",
+  "project-plot-summary": "report_project_plot_summary_view",
+};
+
+function OfficeReportGuard() {
+  const { reportId } = useParams();
+  const required = OFFICE_REPORT_PERMISSIONS[reportId] || "reports_view";
+  return (
+    <OfficePermissionGuard
+      requiredPermission={required}
+      altPermission="reports_view"
+      moduleTitle="Reports"
+    >
+      <ReportsPage />
+    </OfficePermissionGuard>
+  );
+}
+
 // HRMS Phase 1 Module
 import HrmsLayout from "./hrms/components/HrmsLayout.jsx";
 import HrmsOverview from "./hrms/pages/HrmsOverview.jsx";
@@ -143,6 +170,7 @@ export default function App() {
           <Route path="dashboard" element={<OfficeDashboard />} />
           <Route path="attendance" element={<EmployeeAttendance />} />
           <Route path="leaves" element={<EmployeeLeaves />} />
+          <Route path="payslips" element={<HrmsPayslips selfService />} />
 
           {/* Master Submodules (Guarded by Admin-assigned permissions) */}
           <Route
@@ -457,7 +485,8 @@ export default function App() {
             path="plot-requests"
             element={
               <OfficePermissionGuard
-                requiredPermission="booking_view"
+                requiredPermission="plot_approvals_view"
+                altPermission="booking_view"
                 moduleTitle="Plot Approval & Booking"
               >
                 <PlotApprovalRequests />
@@ -469,7 +498,7 @@ export default function App() {
           <Route
             path="plot/list"
             element={
-              <OfficePermissionGuard requiredPermission="plot_list_view" moduleTitle="Plot List">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_list_view" moduleTitle="Plot List">
                 <PlotListPage />
               </OfficePermissionGuard>
             }
@@ -477,7 +506,7 @@ export default function App() {
           <Route
             path="plot/pay-plot-amount"
             element={
-              <OfficePermissionGuard requiredPermission="plot_pay_amount_view" moduleTitle="Pay Plot Amount">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_pay_amount_view" moduleTitle="Pay Plot Amount">
                 <PayPlotAmount />
               </OfficePermissionGuard>
             }
@@ -485,7 +514,7 @@ export default function App() {
           <Route
             path="plot/pay-emi"
             element={
-              <OfficePermissionGuard requiredPermission="plot_pay_emi_view" moduleTitle="Pay EMI">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_pay_emi_view" moduleTitle="Pay EMI">
                 <PayEmi />
               </OfficePermissionGuard>
             }
@@ -493,7 +522,7 @@ export default function App() {
           <Route
             path="plot/cancel-plot"
             element={
-              <OfficePermissionGuard requiredPermission="plot_cancel_view" moduleTitle="Cancel Plot">
+              <OfficePermissionGuard requiredPermission="plot_approvals_view" altPermission="plot_cancel_view" moduleTitle="Cancel Plot">
                 <CancelPlot />
               </OfficePermissionGuard>
             }
@@ -501,7 +530,7 @@ export default function App() {
           <Route
             path="plot/cancel-plot-list"
             element={
-              <OfficePermissionGuard requiredPermission="plot_cancel_list_view" moduleTitle="Cancel Plot List">
+              <OfficePermissionGuard requiredPermission="plot_approvals_view" altPermission="plot_cancel_list_view" moduleTitle="Cancel Plot List">
                 <CancelPlotList />
               </OfficePermissionGuard>
             }
@@ -509,7 +538,7 @@ export default function App() {
           <Route
             path="plot/hold-plot"
             element={
-              <OfficePermissionGuard requiredPermission="plot_hold_view" moduleTitle="Hold Plot">
+              <OfficePermissionGuard requiredPermission="plot_approvals_view" altPermission="plot_hold_view" moduleTitle="Hold Plot">
                 <HoldPlot />
               </OfficePermissionGuard>
             }
@@ -517,7 +546,7 @@ export default function App() {
           <Route
             path="plot/plot-hold-list"
             element={
-              <OfficePermissionGuard requiredPermission="plot_hold_list_view" moduleTitle="Plot Hold List">
+              <OfficePermissionGuard requiredPermission="plot_approvals_view" altPermission="plot_hold_list_view" moduleTitle="Plot Hold List">
                 <PlotHoldList />
               </OfficePermissionGuard>
             }
@@ -525,7 +554,7 @@ export default function App() {
           <Route
             path="plot/plot-registry"
             element={
-              <OfficePermissionGuard requiredPermission="plot_registry_view" moduleTitle="Plot Registry">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_registry_view" moduleTitle="Plot Registry">
                 <PlotRegistry />
               </OfficePermissionGuard>
             }
@@ -533,7 +562,7 @@ export default function App() {
           <Route
             path="plot/plot-registry-list"
             element={
-              <OfficePermissionGuard requiredPermission="plot_registry_list_view" moduleTitle="Plot Registry List">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_registry_list_view" moduleTitle="Plot Registry List">
                 <PlotRegistryList />
               </OfficePermissionGuard>
             }
@@ -541,7 +570,7 @@ export default function App() {
           <Route
             path="plot/print-receipt"
             element={
-              <OfficePermissionGuard requiredPermission="plot_print_receipt_view" moduleTitle="Print Receipt">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_print_receipt_view" moduleTitle="Print Receipt">
                 <PrintReceipt />
               </OfficePermissionGuard>
             }
@@ -549,11 +578,12 @@ export default function App() {
           <Route
             path="plot/plot-status"
             element={
-              <OfficePermissionGuard requiredPermission="plot_status_view" moduleTitle="Plot Status">
+              <OfficePermissionGuard requiredPermission="booking_view" altPermission="plot_status_view" moduleTitle="Plot Status">
                 <PlotStatus />
               </OfficePermissionGuard>
             }
           />
+          <Route path="reports/:reportId" element={<OfficeReportGuard />} />
         </Route>
       </Route>
       <Route

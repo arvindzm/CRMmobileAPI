@@ -172,6 +172,8 @@ export const hrmsApi = {
     hrmsClient.put(`/payrolls/${id}/review`, payload).then((r) => r.data),
   payPayroll: (id, payload) =>
     hrmsClient.post(`/payrolls/${id}/pay`, payload).then((r) => r.data),
+  reconcilePayrollPayments: (payload = {}) =>
+    hrmsClient.post("/payrolls/reconcile-payments", payload).then((r) => r.data),
   listPayslips: (params) =>
     hrmsClient.get("/payslips", { params }).then((r) => r.data),
   getPayslip: (id) =>

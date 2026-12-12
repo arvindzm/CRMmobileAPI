@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { Play, Settings, Send, Check, X as XIcon, CreditCard, Eye } from "lucide-react";
+import { Play, Settings, Send, Check, X as XIcon, CreditCard, Eye, Upload, RefreshCw } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
 import {
   EmptyState,
@@ -21,9 +21,12 @@ export default function HrmsPayroll() {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year, setYear] = useState(new Date().getFullYear());
   const [statusFilter, setStatusFilter] = useState("All");
+  const [employeeFilter, setEmployeeFilter] = useState("");
+  const [employees, setEmployees] = useState([]);
   const [payrolls, setPayrolls] = useState([]);
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [reconciling, setReconciling] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const [cfgModal, setCfgModal] = useState(false);
@@ -40,32 +43,51 @@ export default function HrmsPayroll() {
 
   const [payModal, setPayModal] = useState(null);
   const [payForm, setPayForm] = useState({
+    amountPaid: "",
     paymentDate: new Date().toISOString().slice(0, 10),
     paymentMode: "Bank Transfer",
     transactionRef: "",
     remarks: "",
   });
+  const [payFile, setPayFile] = useState(null);
+  const [payPreviewUrl, setPayPreviewUrl] = useState("");
+  const [paySubmitting, setPaySubmitting] = useState(false);
+  const [payError, setPayError] = useState("");
   const [detailItem, setDetailItem] = useState(null);
+  const [detailProofUrl, setDetailProofUrl] = useState("");
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [pRes, cRes] = await Promise.all([
-        hrmsApi.listPayrolls({ month, year, status: statusFilter }),
+      const [pRes, cRes, eRes] = await Promise.all([
+        hrmsApi.listPayrolls({
+          month,
+          year,
+          status: statusFilter,
+          employeeId: employeeFilter || undefined,
+        }),
         hrmsApi.getPayrollConfig(),
+        hrmsApi.listEmployees({ limit: 100 }),
       ]);
       setPayrolls(pRes.data || []);
       setConfig(cRes.data || null);
       if (cRes.data) setCfgForm(cRes.data);
+      setEmployees(eRes.data || []);
     } catch (err) {
       setFeedback({ type: "error", text: err.response?.data?.message || "Failed to load payroll." });
     } finally {
       setLoading(false);
     }
-  }, [month, year, statusFilter]);
+  }, [month, year, statusFilter, employeeFilter]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const handleSaveConfig = async (e) => {
@@ -90,6 +112,26 @@ export default function HrmsPayroll() {
     }
   };
 
+  const handleReconcile = async () => {
+    if (reconciling) return;
+    try {
+      setReconciling(true);
+      const res = await hrmsApi.reconcilePayrollPayments();
+      const d = res.data || {};
+      const recCount = d.reconciled?.length || 0;
+      const flagCount = d.flaggedForManualReview?.length || 0;
+      setFeedback({
+        type: flagCount > 0 ? "error" : "success",
+        text: `Reconciliation complete: ${recCount} reconciled, ${flagCount} flagged for review, ${d.skippedNoPayment || 0} awaiting payment.`,
+      });
+      load();
+    } catch (err) {
+      setFeedback({ type: "error", text: err.response?.data?.message || "Payment reconciliation failed." });
+    } finally {
+      setReconciling(false);
+    }
+  };
+
   const handleSubmit = async (id) => {
     try {
       await hrmsApi.submitPayroll(id);
@@ -110,21 +152,135 @@ export default function HrmsPayroll() {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    const fileId = detailItem?.paymentId?.paymentScreenshotFileId;
+    if (!fileId) return undefined;
+
+    hrmsApi
+      .fetchPhotoBlobUrl(fileId, false)
+      .then((url) => {
+        if (active) {
+          objectUrl = url;
+          setDetailProofUrl(url);
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      setDetailProofUrl("");
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [detailItem?.paymentId?.paymentScreenshotFileId]);
+
+  const openPayModal = (payroll) => {
+    if (payPreviewUrl) URL.revokeObjectURL(payPreviewUrl);
+    setPayFile(null);
+    setPayPreviewUrl("");
+    setPayError("");
+    setPayForm({
+      amountPaid: String(payroll.netPayable ?? ""),
+      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentMode: "Bank Transfer",
+      transactionRef: "",
+      remarks: "",
+    });
+    setPayModal(payroll);
+  };
+
+  const closePayModal = () => {
+    if (payPreviewUrl) URL.revokeObjectURL(payPreviewUrl);
+    setPayFile(null);
+    setPayPreviewUrl("");
+    setPayError("");
+    setPayModal(null);
+  };
+
+  const handlePayFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (payPreviewUrl) URL.revokeObjectURL(payPreviewUrl);
+    setPayPreviewUrl("");
+    setPayFile(null);
+    setPayError("");
+    if (!file) return;
+
+    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      setPayError("Only JPG, JPEG, PNG, or WEBP images are allowed.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPayError("Screenshot size must be 5 MB or less.");
+      return;
+    }
+    setPayFile(file);
+    setPayPreviewUrl(URL.createObjectURL(file));
+  };
+
   const handleRecordPayment = async (e) => {
     e.preventDefault();
+    if (!payModal) return;
+    setPayError("");
+    const confirmedAmt = Math.round(Number(payForm.amountPaid || 0) * 100) / 100;
+    const expectedAmt = Math.round(Number(payModal.netPayable || 0) * 100) / 100;
+    if (!Number.isFinite(confirmedAmt) || confirmedAmt !== expectedAmt) {
+      setPayError(`Payment amount must exactly match Net Payable (₹${expectedAmt.toLocaleString("en-IN")}).`);
+      return;
+    }
+    if (!payFile) {
+      setPayError("Payment screenshot (JPG, PNG, or WEBP) is required.");
+      return;
+    }
+
     try {
-      await hrmsApi.payPayroll(payModal._id, payForm);
-      setFeedback({ type: "success", text: "Payroll payment recorded." });
-      setPayModal(null);
+      setPaySubmitting(true);
+      const fd = new FormData();
+      fd.append("file", payFile);
+      fd.append("entityType", "HrmsPayrollPayment");
+      fd.append("entityId", payModal._id);
+      fd.append("category", "PaymentScreenshot");
+      const uploadRes = await hrmsApi.uploadPrivateFile(fd);
+      const fileId = uploadRes.data?.id;
+      if (!fileId) {
+        setPayError("Failed to upload payment screenshot.");
+        return;
+      }
+
+      await hrmsApi.payPayroll(payModal._id, {
+        ...payForm,
+        amountPaid: confirmedAmt,
+        paymentScreenshotFileId: fileId,
+      });
+      setFeedback({ type: "success", text: "Payroll payment recorded with screenshot." });
+      closePayModal();
       load();
     } catch (err) {
-      setFeedback({ type: "error", text: err.response?.data?.message || "Payment recording failed." });
+      setPayError(err.response?.data?.message || "Payment recording failed.");
+    } finally {
+      setPaySubmitting(false);
     }
   };
 
-  const totalNet = payrolls.reduce((s, p) => s + Number(p.netPayable || 0), 0);
+  const sumByStatus = (targetStatus) =>
+    payrolls
+      .filter((p) => p.status === targetStatus)
+      .reduce((s, p) => s + Number(p.netPayable || 0), 0);
+
+  const draftPendingCount = payrolls.filter((p) =>
+    ["Draft", "Pending Approval"].includes(p.status)
+  ).length;
   const approvedCount = payrolls.filter((p) => p.status === "Approved").length;
   const paidCount = payrolls.filter((p) => p.status === "Paid").length;
+
+  const draftAmount = sumByStatus("Draft");
+  const pendingApprovalAmount = sumByStatus("Pending Approval");
+  const approvedAmount = sumByStatus("Approved");
+  const paidAmount = sumByStatus("Paid");
+  const rejectedAmount = sumByStatus("Rejected");
 
   return (
     <div className="space-y-4">
@@ -139,11 +295,21 @@ export default function HrmsPayroll() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiCard label="Payroll Records" value={payrolls.length} />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+        <KpiCard label="Total Payroll Records" value={payrolls.length} />
+        <KpiCard label="Draft / Pending" value={draftPendingCount} />
         <KpiCard label="Approved (Ready to Pay)" value={approvedCount} />
         <KpiCard label="Paid" value={paidCount} />
-        <KpiCard label="Total Net Payable" value={`₹${totalNet.toLocaleString("en-IN")}`} />
+        <KpiCard label="Approved Payable Amount" value={`₹${approvedAmount.toLocaleString("en-IN")}`} />
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs shadow-2xs">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Status Amount Breakdown:</span>
+        <span>Draft Amount: <strong className="font-mono text-slate-800">₹{draftAmount.toLocaleString("en-IN")}</strong></span>
+        <span>Pending Approval Amount: <strong className="font-mono text-amber-700">₹{pendingApprovalAmount.toLocaleString("en-IN")}</strong></span>
+        <span>Approved Amount: <strong className="font-mono text-emerald-700">₹{approvedAmount.toLocaleString("en-IN")}</strong></span>
+        <span>Paid Amount: <strong className="font-mono text-sky-700">₹{paidAmount.toLocaleString("en-IN")}</strong></span>
+        <span>Rejected Amount: <strong className="font-mono text-rose-700">₹{rejectedAmount.toLocaleString("en-IN")}</strong></span>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -161,9 +327,26 @@ export default function HrmsPayroll() {
               <option value="Paid">Paid</option>
               <option value="Rejected">Rejected</option>
             </select>
+            <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold">
+              <option value="">All Employees</option>
+              {employees.map((e) => (
+                <option key={e._id} value={e._id}>{e.fullName} ({e.employeeCode})</option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(canPay || canApprove) && (
+              <button
+                type="button"
+                disabled={reconciling}
+                onClick={handleReconcile}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={reconciling ? "animate-spin" : ""} />
+                {reconciling ? "Reconciling..." : "Reconcile Payments"}
+              </button>
+            )}
             {canGenerate && (
               <>
                 <button type="button" onClick={() => setCfgModal(true)} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer">
@@ -189,21 +372,36 @@ export default function HrmsPayroll() {
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
                 <tr>
                   <th className="py-2.5 px-3">Employee</th>
-                  <th className="py-2.5 px-3">Paid / LOP Days</th>
-                  <th className="py-2.5 px-3">Gross + OT</th>
-                  <th className="py-2.5 px-3">Deductions</th>
+                  <th className="py-2.5 px-3">Paid / LOP</th>
+                  <th className="py-2.5 px-3">Gross Salary</th>
+                  <th className="py-2.5 px-3">Half-Day Ded.</th>
+                  <th className="py-2.5 px-3">Absent / LOP Ded.</th>
+                  <th className="py-2.5 px-3">Other Ded.</th>
+                  <th className="py-2.5 px-3">Total Ded.</th>
+                  <th className="py-2.5 px-3">OT (Hrs / Amt)</th>
                   <th className="py-2.5 px-3">Net Payable</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {payrolls.map((p) => (
+                {payrolls.map((p) => {
+                  const ded = p.deductionsBreakdown || {};
+                  const halfDed = Number(ded.halfDayDeduction ?? 0);
+                  const absentDed = Number(ded.absentLopDeduction ?? ded.lopDeduction ?? 0);
+                  const otherDed = Number(ded.otherDeductions ?? ded.structureDeductions ?? 0);
+                  const totalDed = Number(ded.totalDeductions ?? 0);
+                  const grossDisplay = Number(p.salarySnapshot?.grossSalary ?? p.earnings?.grossEarned ?? 0);
+                  return (
                   <tr key={p._id} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-3 font-bold">{p.employeeSnapshot?.fullName} <span className="font-mono text-slate-500">({p.employeeSnapshot?.employeeCode})</span></td>
                     <td className="py-2.5 px-3 font-mono">{p.attendanceSummary?.paidDays} / <span className="text-rose-700">{p.attendanceSummary?.lopDays}</span></td>
-                    <td className="py-2.5 px-3 font-mono">₹{Number(p.earnings?.grossEarned || 0).toLocaleString("en-IN")} <span className="text-[11px] text-slate-500">(OT ₹{p.earnings?.overtimeAmount || 0})</span></td>
-                    <td className="py-2.5 px-3 font-mono text-rose-700">₹{Number(p.deductionsBreakdown?.totalDeductions || 0).toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono">₹{grossDisplay.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono text-amber-700">₹{halfDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono text-rose-700">₹{absentDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono text-slate-700">₹{otherDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-rose-700">₹{totalDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 font-mono">{p.attendanceSummary?.approvedOvertimeHours || 0}h / <span className="text-sky-700">₹{Number(p.earnings?.overtimeAmount || 0).toLocaleString("en-IN")}</span></td>
                     <td className="py-2.5 px-3 font-mono font-black text-emerald-700">₹{Number(p.netPayable || 0).toLocaleString("en-IN")}</td>
                     <td className="py-2.5 px-3"><StatusBadge status={p.status} /></td>
                     <td className="py-2.5 px-3 text-right space-x-1">
@@ -218,13 +416,14 @@ export default function HrmsPayroll() {
                         </>
                       )}
                       {p.status === "Approved" && canPay && (
-                        <button type="button" onClick={() => setPayModal(p)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">
+                        <button type="button" onClick={() => openPayModal(p)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">
                           <CreditCard size={12} /> Pay
                         </button>
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -270,6 +469,10 @@ export default function HrmsPayroll() {
                 <label className="text-[11px] font-bold text-slate-500">OT Multiplier</label>
                 <input type="number" step="0.1" min="0" max="5" value={cfgForm.overtimeMultiplier} onChange={(e) => setCfgForm({ ...cfgForm, overtimeMultiplier: Number(e.target.value) })} className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-semibold" />
               </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-500">Standard Hours / Day</label>
+                <input type="number" step="0.5" min="1" max="24" value={cfgForm.standardHoursPerDay} onChange={(e) => setCfgForm({ ...cfgForm, standardHoursPerDay: Number(e.target.value) })} className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 font-semibold" />
+              </div>
             </div>
             <label className="flex items-center gap-2 font-semibold">
               <input type="checkbox" checked={cfgForm.unmarkedDayAsLop} onChange={(e) => setCfgForm({ ...cfgForm, unmarkedDayAsLop: e.target.checked })} /> Treat unmarked working days as LOP
@@ -285,25 +488,86 @@ export default function HrmsPayroll() {
       {/* Payment Modal */}
       {payModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <form onSubmit={handleRecordPayment} className="bg-white rounded-2xl w-full max-w-sm p-5 space-y-3 shadow-xl text-xs">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black">Record Payment — ₹{Number(payModal.netPayable).toLocaleString("en-IN")}</h3>
-              <button type="button" onClick={() => setPayModal(null)} className="text-slate-400 cursor-pointer"><XIcon size={16} /></button>
+          <form onSubmit={handleRecordPayment} className="bg-white rounded-2xl w-full max-w-md p-5 space-y-3 shadow-xl text-xs max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="text-sm font-black">Record Salary Payment</h3>
+              <button type="button" onClick={closePayModal} className="text-slate-400 cursor-pointer"><XIcon size={16} /></button>
             </div>
-            <input type="date" required value={payForm.paymentDate} onChange={(e) => setPayForm({ ...payForm, paymentDate: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
-            <select value={payForm.paymentMode} onChange={(e) => setPayForm({ ...payForm, paymentMode: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
-              <option value="Bank Transfer">Bank Transfer</option>
-              <option value="NEFT/RTGS">NEFT/RTGS</option>
-              <option value="IMPS">IMPS</option>
-              <option value="UPI">UPI</option>
-              <option value="Cheque">Cheque</option>
-              <option value="Cash">Cash</option>
-            </select>
-            <input required placeholder="Transaction / Reference No." value={payForm.transactionRef} onChange={(e) => setPayForm({ ...payForm, transactionRef: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+              <div>Employee: <strong>{payModal.employeeSnapshot?.fullName} ({payModal.employeeSnapshot?.employeeCode})</strong></div>
+              <div>Payroll Month: <strong className="font-mono">{payModal.periodKey}</strong></div>
+              <div>Net Payable: <strong className="font-mono text-emerald-700">₹{Number(payModal.netPayable || 0).toLocaleString("en-IN")}</strong></div>
+            </div>
+
+            {payError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+                {payError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Confirm Amount (₹)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={payForm.amountPaid}
+                  onChange={(e) => setPayForm({ ...payForm, amountPaid: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Payment Date</label>
+                <input type="date" required value={payForm.paymentDate} onChange={(e) => setPayForm({ ...payForm, paymentDate: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Payment Mode</label>
+                <select value={payForm.paymentMode} onChange={(e) => setPayForm({ ...payForm, paymentMode: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold">
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="NEFT/RTGS">NEFT/RTGS</option>
+                  <option value="IMPS">IMPS</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cheque">Cheque</option>
+                  <option value="Cash">Cash</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Transaction ID / Ref</label>
+                <input required placeholder="UTR / Ref No." value={payForm.transactionRef} onChange={(e) => setPayForm({ ...payForm, transactionRef: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                <Upload size={12} /> Payment Screenshot (JPG, PNG, WEBP — max 5 MB)
+              </label>
+              <input
+                type="file"
+                required
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={handlePayFileChange}
+                className="w-full text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-bold"
+              />
+              {payPreviewUrl && (
+                <img
+                  src={payPreviewUrl}
+                  alt="Payment screenshot preview"
+                  className="mt-2 max-h-36 rounded-xl border border-slate-200 object-contain"
+                />
+              )}
+            </div>
+
             <input placeholder="Remarks (optional)" value={payForm.remarks} onChange={(e) => setPayForm({ ...payForm, remarks: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setPayModal(null)} className="px-3.5 py-2 rounded-xl border font-bold cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">Confirm Payment</button>
+              <button type="button" onClick={closePayModal} disabled={paySubmitting} className="px-3.5 py-2 rounded-xl border font-bold cursor-pointer">Cancel</button>
+              <button type="submit" disabled={paySubmitting} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer disabled:opacity-50">
+                {paySubmitting ? "Uploading & Saving..." : "Confirm Payment"}
+              </button>
             </div>
           </form>
         </div>
@@ -322,12 +586,44 @@ export default function HrmsPayroll() {
               <div>Late: <strong>{detailItem.attendanceSummary?.lateCount}</strong></div>
               <div>Paid Leave: <strong>{detailItem.attendanceSummary?.paidLeaveDays}</strong></div>
               <div>LOP Days: <strong>{detailItem.attendanceSummary?.lopDays}</strong></div>
-              <div>OT Hours: <strong>{detailItem.attendanceSummary?.approvedOvertimeHours}h</strong></div>
+              <div>Gross Salary: <strong>₹{detailItem.salarySnapshot?.grossSalary ?? detailItem.earnings?.grossEarned ?? 0}</strong></div>
+              <div>Basic Earned: <strong>₹{detailItem.earnings?.basicEarned ?? 0}</strong></div>
+              <div>HRA Earned: <strong>₹{detailItem.earnings?.hraEarned ?? 0}</strong></div>
+              <div>Allowances Earned: <strong>₹{detailItem.earnings?.allowancesEarned ?? 0}</strong></div>
+              <div>Other Earnings: <strong>₹{detailItem.earnings?.otherEarningsEarned ?? 0}</strong></div>
+              <div>Gross Earned: <strong>₹{detailItem.earnings?.grossEarned ?? 0}</strong></div>
+              <div>OT ({detailItem.attendanceSummary?.approvedOvertimeHours || 0}h): <strong>₹{detailItem.earnings?.overtimeAmount || 0}</strong></div>
+              <div>Half-Day Ded.: <strong className="text-amber-700">₹{detailItem.deductionsBreakdown?.halfDayDeduction ?? 0}</strong></div>
+              <div>Absent / LOP Ded.: <strong className="text-rose-700">₹{detailItem.deductionsBreakdown?.absentLopDeduction ?? detailItem.deductionsBreakdown?.lopDeduction ?? 0}</strong></div>
+              <div>Other Ded.: <strong>₹{detailItem.deductionsBreakdown?.otherDeductions ?? detailItem.deductionsBreakdown?.structureDeductions ?? 0}</strong></div>
+              <div>Total Ded.: <strong className="text-rose-700">₹{detailItem.deductionsBreakdown?.totalDeductions ?? 0}</strong></div>
               <div>Net Payable: <strong className="text-emerald-700">₹{detailItem.netPayable}</strong></div>
+              <div>Status: <strong>{detailItem.status}</strong></div>
             </div>
             {detailItem.paymentId && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                Paid on <strong>{detailItem.paymentId.paymentDate}</strong> via <strong>{detailItem.paymentId.paymentMode}</strong> (Ref: <span className="font-mono">{detailItem.paymentId.transactionRef}</span>)
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                <div>
+                  Paid <strong>₹{Number(detailItem.paymentId.amountPaid || 0).toLocaleString("en-IN")}</strong> on <strong>{detailItem.paymentId.paymentDate}</strong> via <strong>{detailItem.paymentId.paymentMode}</strong> (Ref: <span className="font-mono">{detailItem.paymentId.transactionRef}</span>)
+                </div>
+                {detailItem.paymentId.remarks && (
+                  <div className="text-slate-600">Remarks: {detailItem.paymentId.remarks}</div>
+                )}
+                {detailItem.paymentId.paymentScreenshotFileId ? (
+                  <div className="space-y-1.5">
+                    {detailProofUrl && (
+                      <img src={detailProofUrl} alt="Payment proof" className="max-h-36 rounded-lg border border-emerald-200 object-contain bg-white" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => hrmsApi.openPrivateFile(detailItem.paymentId.paymentScreenshotFileId, `payment-${detailItem.paymentId.transactionRef}`)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      View Screenshot
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-500">No screenshot attached (historical record).</div>
+                )}
               </div>
             )}
           </div>

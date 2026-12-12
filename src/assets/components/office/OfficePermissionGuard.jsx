@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { ShieldAlert, ArrowLeft, Lock } from "lucide-react";
 
 export default function OfficePermissionGuard({
@@ -8,13 +8,16 @@ export default function OfficePermissionGuard({
   moduleTitle = "this module",
   children,
 }) {
-  let userPermissions = [];
-  try {
-    const user = JSON.parse(localStorage.getItem("currentUser") || "{}");
-    userPermissions = Array.isArray(user.permissions) ? user.permissions : [];
-  } catch (e) {
-    userPermissions = [];
+  const { currentUser: contextUser } = useOutletContext() || {};
+  let user = contextUser;
+  if (!user || !user.loginId) {
+    try {
+      user = JSON.parse(localStorage.getItem("currentUser") || "{}");
+    } catch {
+      user = {};
+    }
   }
+  const userPermissions = Array.isArray(user?.permissions) ? user.permissions : [];
 
   const isAuthorized =
     userPermissions.includes(requiredPermission) ||

@@ -26,6 +26,7 @@ import {
   Building,
   Clock,
   PlaneTakeoff,
+  BarChart3,
 } from "lucide-react";
 
 // Definitions of all application modules and submodules mapped to backend permission keys
@@ -52,6 +53,14 @@ export const OFFICE_MODULE_DEFINITIONS = [
     icon: PlaneTakeoff,
     permissionKey: "dashboard_view",
     path: "/office/leaves",
+    isSingle: true,
+  },
+  {
+    moduleKey: "my_payslips",
+    title: "My Payslips",
+    icon: FileText,
+    permissionKey: "dashboard_view",
+    path: "/office/payslips",
     isSingle: true,
   },
   {
@@ -186,6 +195,180 @@ export const OFFICE_MODULE_DEFINITIONS = [
     ],
   },
   {
+    moduleKey: "plot",
+    title: "Plot & Booking",
+    icon: MapPin,
+    submodules: [
+      {
+        title: "Plot Booking",
+        path: "/office/plot/booking",
+        icon: FileText,
+        permissionKey: "booking_view",
+      },
+      {
+        title: "Plot Approvals & Requests",
+        path: "/office/plot-requests",
+        icon: ShieldCheck,
+        permissionKey: "plot_approvals_view",
+        altPermissionKey: "booking_view",
+      },
+      {
+        title: "Plot List",
+        path: "/office/plot/list",
+        icon: Layers,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_list_view",
+      },
+      {
+        title: "Pay Plot Amount",
+        path: "/office/plot/pay-plot-amount",
+        icon: HandCoins,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_pay_amount_view",
+      },
+      {
+        title: "Pay EMI",
+        path: "/office/plot/pay-emi",
+        icon: Landmark,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_pay_emi_view",
+      },
+      {
+        title: "Cancel Plot",
+        path: "/office/plot/cancel-plot",
+        icon: FileText,
+        permissionKey: "plot_approvals_view",
+        altPermissionKey: "plot_cancel_view",
+      },
+      {
+        title: "Cancel Plot List",
+        path: "/office/plot/cancel-plot-list",
+        icon: FileText,
+        permissionKey: "plot_approvals_view",
+        altPermissionKey: "plot_cancel_list_view",
+      },
+      {
+        title: "Hold Plot",
+        path: "/office/plot/hold-plot",
+        icon: ShieldAlert,
+        permissionKey: "plot_approvals_view",
+        altPermissionKey: "plot_hold_view",
+      },
+      {
+        title: "Plot Hold List",
+        path: "/office/plot/plot-hold-list",
+        icon: FolderKanban,
+        permissionKey: "plot_approvals_view",
+        altPermissionKey: "plot_hold_list_view",
+      },
+      {
+        title: "Plot Registry",
+        path: "/office/plot/plot-registry",
+        icon: FileText,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_registry_view",
+      },
+      {
+        title: "Plot Registry List",
+        path: "/office/plot/plot-registry-list",
+        icon: Layers,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_registry_list_view",
+      },
+      {
+        title: "Print Receipt",
+        path: "/office/plot/print-receipt",
+        icon: Landmark,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_print_receipt_view",
+      },
+      {
+        title: "Plot Status",
+        path: "/office/plot/plot-status",
+        icon: MapPin,
+        permissionKey: "booking_view",
+        altPermissionKey: "plot_status_view",
+      },
+    ],
+  },
+  {
+    moduleKey: "reports",
+    title: "Reports",
+    icon: BarChart3,
+    submodules: [
+      {
+        title: "Payout Report",
+        path: "/office/reports/payout-report",
+        icon: BarChart3,
+        permissionKey: "report_payout_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Direct Payout Report",
+        path: "/office/reports/direct-payout-report",
+        icon: BarChart3,
+        permissionKey: "report_direct_payout_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Monthly Payout Report",
+        path: "/office/reports/monthly-payout-report",
+        icon: BarChart3,
+        permissionKey: "report_monthly_payout_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Associate Performance",
+        path: "/office/reports/club-income-statement",
+        icon: BarChart3,
+        permissionKey: "report_club_income_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Payment Collection Report",
+        path: "/office/reports/payment-collection",
+        icon: BarChart3,
+        permissionKey: "report_payment_collection_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Due Installment Statement",
+        path: "/office/reports/due-installment-statement",
+        icon: BarChart3,
+        permissionKey: "report_due_installment_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Bounced Cheque Records",
+        path: "/office/reports/bounced-cheques",
+        icon: BarChart3,
+        permissionKey: "report_bounced_cheque_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Bank Statement",
+        path: "/office/reports/bank-statement",
+        icon: BarChart3,
+        permissionKey: "report_bank_statement_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Self & Team Business",
+        path: "/office/reports/self-team-business",
+        icon: BarChart3,
+        permissionKey: "report_self_team_business_view",
+        altPermissionKey: "reports_view",
+      },
+      {
+        title: "Project Plot Summary",
+        path: "/office/reports/project-plot-summary",
+        icon: BarChart3,
+        permissionKey: "report_project_plot_summary_view",
+        altPermissionKey: "reports_view",
+      },
+    ],
+  },
+  {
     moduleKey: "permission",
     title: "Permission",
     icon: ShieldCheck,
@@ -212,21 +395,26 @@ export const OFFICE_MODULE_DEFINITIONS = [
   },
 ];
 
-export default function OfficeSidebar({ sidebarOpen, setSidebarOpen }) {
+export default function OfficeSidebar({
+  sidebarOpen,
+  setSidebarOpen,
+  currentUser: propUser,
+}) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Retrieve permissions of the authenticated user
-  let userPermissions = [];
-  let currentUser = {};
-  try {
-    currentUser = JSON.parse(localStorage.getItem("currentUser") || "{}");
-    userPermissions = Array.isArray(currentUser.permissions)
-      ? currentUser.permissions
-      : [];
-  } catch (e) {
-    userPermissions = [];
+  // Prefer live authenticated user from OfficeLayout; fall back to localStorage
+  let currentUser = propUser;
+  if (!currentUser || !currentUser.loginId) {
+    try {
+      currentUser = JSON.parse(localStorage.getItem("currentUser") || "{}");
+    } catch {
+      currentUser = {};
+    }
   }
+  const userPermissions = Array.isArray(currentUser?.permissions)
+    ? currentUser.permissions
+    : [];
 
   // Filter modules and submodules according to userPermissions
   // Rule: If user does not have permission, hide it completely!

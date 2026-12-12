@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Edit3, PowerOff, X, CalendarDays, List } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
@@ -49,7 +49,15 @@ export default function HrmsHolidays() {
   }, [year, siteFilter]);
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+
+    Promise.resolve().then(() => {
+      if (!cancelled) void load();
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   const handleSubmit = async (e) => {

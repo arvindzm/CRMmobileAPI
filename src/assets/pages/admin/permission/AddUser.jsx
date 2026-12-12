@@ -18,6 +18,9 @@ import {
   EyeOff,
   Check,
   ShieldAlert,
+  IndianRupee,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import api, { API_ORIGIN } from "../../../../services/api";
 import PermissionNav from "./PermissionNav";
@@ -117,6 +120,39 @@ export default function AddUser() {
     documentScan: "",
     documentScanName: "",
   });
+
+  // Initial Salary Structure State (new registration only)
+  const [salaryForm, setSalaryForm] = useState({
+    basicSalary: "",
+    hra: "0",
+    allowances: [{ name: "Conveyance Allowance", amount: "0" }],
+    otherEarnings: [],
+    deductions: [{ name: "PF / Professional Tax", amount: "0" }],
+  });
+
+  const addSalaryLine = (key) =>
+    setSalaryForm((p) => ({ ...p, [key]: [...p[key], { name: "", amount: "0" }] }));
+
+  const updateSalaryLine = (key, idx, field, val) =>
+    setSalaryForm((p) => ({
+      ...p,
+      [key]: p[key].map((row, i) => (i === idx ? { ...row, [field]: val } : row)),
+    }));
+
+  const removeSalaryLine = (key, idx) =>
+    setSalaryForm((p) => ({ ...p, [key]: p[key].filter((_, i) => i !== idx) }));
+
+  const salaryPreview = (() => {
+    const basic = Math.max(0, Number(salaryForm.basicSalary || 0));
+    const hra = Math.max(0, Number(salaryForm.hra || 0));
+    const allowSum = salaryForm.allowances.reduce((s, r) => s + Math.max(0, Number(r.amount || 0)), 0);
+    const otherSum = salaryForm.otherEarnings.reduce((s, r) => s + Math.max(0, Number(r.amount || 0)), 0);
+    const dedSum = salaryForm.deductions.reduce((s, r) => s + Math.max(0, Number(r.amount || 0)), 0);
+    const gross = Math.round((basic + hra + allowSum + otherSum) * 100) / 100;
+    const totalDed = Math.round(dedSum * 100) / 100;
+    const net = Math.round(Math.max(0, gross - totalDed) * 100) / 100;
+    return { gross, totalDed, net };
+  })();
 
   // Fetch unique Employee Code preview from backend on new registration mount
   const fetchNewEmployeeCode = async () => {
@@ -342,6 +378,37 @@ export default function AddUser() {
       return;
     }
 
+    if (!editId) {
+      const basicNum = Number(salaryForm.basicSalary);
+      if (!Number.isFinite(basicNum) || basicNum <= 0) {
+        setFeedback({ type: "error", message: "Basic Salary is required and must be greater than 0." });
+        return;
+      }
+      const hraNum = Number(salaryForm.hra === "" ? 0 : salaryForm.hra);
+      if (!Number.isFinite(hraNum) || hraNum < 0) {
+        setFeedback({ type: "error", message: "HRA must be a non-negative number." });
+        return;
+      }
+      for (const [key, label] of [
+        ["allowances", "Allowances"],
+        ["otherEarnings", "Other Earnings"],
+        ["deductions", "Deductions"],
+      ]) {
+        for (const row of salaryForm[key]) {
+          const nm = String(row.name || "").trim();
+          const amt = Number(row.amount === "" ? 0 : row.amount);
+          if (!Number.isFinite(amt) || amt < 0) {
+            setFeedback({ type: "error", message: `${label} amount must be non-negative.` });
+            return;
+          }
+          if (!nm && amt > 0) {
+            setFeedback({ type: "error", message: `Please enter a component name for ${label}.` });
+            return;
+          }
+        }
+      }
+    }
+
     try {
       setSaving(true);
 
@@ -389,7 +456,25 @@ export default function AddUser() {
           }, 1200);
         }
       } else {
-        const res = await api.post("/users", payload);
+        const cleanItems = (arr) =>
+          arr
+            .filter((x) => String(x.name || "").trim())
+            .map((x) => ({
+              name: String(x.name).trim(),
+              amount: Math.round(Number(x.amount || 0) * 100) / 100,
+            }));
+
+        const res = await api.post("/users", {
+          ...payload,
+          salaryStructure: {
+            effectiveFrom: formData.joiningDate,
+            basicSalary: Math.round(Number(salaryForm.basicSalary) * 100) / 100,
+            hra: Math.round(Number(salaryForm.hra || 0) * 100) / 100,
+            allowances: cleanItems(salaryForm.allowances),
+            otherEarnings: cleanItems(salaryForm.otherEarnings),
+            deductions: cleanItems(salaryForm.deductions),
+          },
+        });
         if (res.data?.success) {
           // Registration succeeded! Present generated credentials in a modal
           const generatedPwd =
@@ -1005,6 +1090,132 @@ Password: ${credentialsModal.password}`;
               </div>
             </div>
           </div>
+
+          {/* SECTION 2B: Initial Salary Structure (New Registration Only) */}
+          {!editId && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div className="bg-[#9E7618] px-5 py-3 flex items-center justify-between text-white">
+                <h3 className="text-sm font-bold tracking-wide flex items-center gap-2">
+                  <IndianRupee size={16} />
+                  Initial Salary Structure (Revision #1)
+                </h3>
+                <span className="text-[11px] font-semibold bg-white/15 px-2.5 py-0.5 rounded-full">
+                  Effective: {formData.joiningDate || "Joining Date"}
+                </span>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      Basic Salary (₹) <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      required
+                      placeholder="e.g. 25000"
+                      value={salaryForm.basicSalary}
+                      onChange={(e) => setSalaryForm((p) => ({ ...p, basicSalary: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#6B1D2F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      HRA (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={salaryForm.hra}
+                      onChange={(e) => setSalaryForm((p) => ({ ...p, hra: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#6B1D2F]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                      Effective From (Auto)
+                    </label>
+                    <input
+                      type="date"
+                      readOnly
+                      value={formData.joiningDate}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  {[
+                    ["allowances", "Allowances"],
+                    ["otherEarnings", "Other Earnings"],
+                    ["deductions", "Deductions"],
+                  ].map(([key, label]) => (
+                    <div key={key} className="border border-slate-200 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-black uppercase text-slate-600">{label}</span>
+                        <button
+                          type="button"
+                          onClick={() => addSalaryLine(key)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6B1D2F] cursor-pointer"
+                        >
+                          <Plus size={12} /> Add
+                        </button>
+                      </div>
+                      {salaryForm[key].length === 0 ? (
+                        <p className="text-[11px] text-slate-400">No items added</p>
+                      ) : (
+                        salaryForm[key].map((row, idx) => (
+                          <div key={idx} className="flex items-center gap-1.5">
+                            <input
+                              placeholder="Component Name"
+                              value={row.name}
+                              onChange={(e) => updateSalaryLine(key, idx, "name", e.target.value)}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Amount"
+                              value={row.amount}
+                              onChange={(e) => updateSalaryLine(key, idx, "amount", e.target.value)}
+                              className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeSalaryLine(key, idx)}
+                              className="text-rose-600 cursor-pointer p-1"
+                              title="Remove"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                  <div>
+                    <span className="text-slate-500 font-semibold">Gross Salary: </span>
+                    <strong className="font-mono text-slate-900">₹{salaryPreview.gross.toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 font-semibold">Total Deductions: </span>
+                    <strong className="font-mono text-rose-700">₹{salaryPreview.totalDed.toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 font-semibold">Net Salary: </span>
+                    <strong className="font-mono text-emerald-700">₹{salaryPreview.net.toLocaleString("en-IN")}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* SECTION 3: Bottom Action Bar (Matches Reference Design) */}
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
