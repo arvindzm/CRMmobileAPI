@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import { FileSpreadsheet, FileText, Download, BarChart3 } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   EmptyState,
   FeedbackBanner,
@@ -117,11 +118,10 @@ const INITIAL_FILTERS = {
 
 export default function HrmsReports() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
   const canPayroll =
-    me?.hrmsRole === "hr_super_admin" ||
-    perms.includes("hrms_payroll_view") ||
-    perms.includes("hrms_payroll_approve");
+    hasHrmsAction(me, "hrms_report_view") ||
+    hasHrmsAction(me, "hrms_payroll_view") ||
+    hasHrmsAction(me, "hrms_payroll_approve");
 
   const visibleCatalog = REPORT_CATALOG.filter(
     (c) => !c.requiresPayrollPerm || canPayroll
@@ -143,10 +143,10 @@ export default function HrmsReports() {
 
   useEffect(() => {
     Promise.all([
-      hrmsApi.listEmployees({ limit: 100 }),
-      hrmsApi.listDepartments(),
-      hrmsApi.listSites(),
-      hrmsApi.listShifts(),
+      hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
+      hrmsApi.listDepartments().catch(() => ({ data: [] })),
+      hrmsApi.listSites().catch(() => ({ data: [] })),
+      hrmsApi.listShifts().catch(() => ({ data: [] })),
     ])
       .then(([e, d, s, sh]) => {
         setMeta({

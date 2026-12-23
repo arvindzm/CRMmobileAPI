@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Check, X as XIcon, Ban, Upload, FileText, PlaneTakeoff, CheckCircle2, Clock, Bell, AlertTriangle } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   ConfirmDialog,
   EmptyState,
@@ -13,9 +14,10 @@ import {
 
 export default function HrmsLeaves() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canApprove = perms.includes("hrms_leave_approve") || me?.hrmsRole === "hr_super_admin";
-  const canManage = perms.includes("hrms_leave_manage") || canApprove;
+  const canCreate = hasHrmsAction(me, "hrms_leave_create", "hrms_leave_manage");
+  const canEdit = hasHrmsAction(me, "hrms_leave_edit", "hrms_leave_manage");
+  const canApprove = hasHrmsAction(me, "hrms_leave_approve");
+  const canCancel = hasHrmsAction(me, "hrms_leave_approve", "hrms_leave_manage");
 
   const [tab, setTab] = useState("applications");
   const [applications, setApplications] = useState([]);
@@ -74,7 +76,7 @@ export default function HrmsLeaves() {
         }),
         hrmsApi.listLeaveBalances({ year: balYear, employeeId: filters.employeeId || undefined }),
         hrmsApi.listLeaveTypes(),
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
         hrmsApi.listHolidays({ year: balYear, activeOnly: "true" }),
       ]);
       setApplications(appRes.data || []);
@@ -281,12 +283,12 @@ export default function HrmsLeaves() {
           </div>
 
           <div className="flex items-center gap-2">
-            {tab === "applications" && canManage && (
+            {tab === "applications" && canCreate && (
               <button type="button" onClick={() => setApplyModal(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer">
                 <Plus size={14} /> Apply Leave
               </button>
             )}
-            {tab === "balances" && canManage && (
+            {tab === "balances" && canEdit && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -301,7 +303,7 @@ export default function HrmsLeaves() {
                 </button>
               </div>
             )}
-            {tab === "types" && canManage && (
+            {tab === "types" && canCreate && (
               <button type="button" onClick={() => setTypeModal(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer">
                 <Plus size={14} /> Add Leave Type
               </button>
@@ -409,10 +411,10 @@ export default function HrmsLeaves() {
                             <button type="button" onClick={() => openReviewModal(a, "Rejected")} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Reject"><XIcon size={13} /></button>
                           </>
                         )}
-                        {a.status === "Approved" && !a.cancellationRequested && canManage && (
+                        {a.status === "Approved" && !a.cancellationRequested && canEdit && (
                           <button type="button" onClick={() => handleRequestCancel(a._id)} className="px-2 py-1 rounded bg-amber-50 text-amber-800 text-[10px] font-bold cursor-pointer">Req Cancel</button>
                         )}
-                        {["Pending", "Approved"].includes(a.status) && canApprove && (
+                        {["Pending", "Approved"].includes(a.status) && canCancel && (
                           <button type="button" onClick={() => setConfirmCancel(a)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Cancel Leave"><Ban size={13} /></button>
                         )}
                       </td>

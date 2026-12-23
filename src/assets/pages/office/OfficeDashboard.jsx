@@ -551,7 +551,7 @@ export default function OfficeDashboard() {
 
                     <div className="pt-1 space-y-1.5 border-t border-slate-100">
                       {mod.submodules.map((sub) => {
-                        const SubIcon = sub.icon;
+                        const SubIcon = sub.icon || FileText;
                         return (
                           <Link
                             key={sub.path}

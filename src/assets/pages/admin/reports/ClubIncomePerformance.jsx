@@ -78,6 +78,16 @@ export default function ClubIncomePerformance({ report, meta }) {
   const [rewardValue, setRewardValue] = useState("");
   const [awardNotes, setAwardNotes] = useState("");
   const [awarding, setAwarding] = useState(false);
+  const [desigTargets, setDesigTargets] = useState([]);
+  const [promoRequests, setPromoRequests] = useState([]);
+  const [desigForm, setDesigForm] = useState({
+    designation: "",
+    associateType: "Both",
+    targetPeriod: "Monthly",
+    targetAmount: "",
+    status: "Active",
+  });
+  const [savingDesigTarget, setSavingDesigTarget] = useState(false);
 
   const periodKey = useMemo(() => {
     if (targetPeriod === "SixMonth") return `${year}-${half}`;
@@ -100,6 +110,12 @@ export default function ClubIncomePerformance({ report, meta }) {
       if (res.data?.success) {
         setData(res.data);
       }
+      const [dtRes, prRes] = await Promise.all([
+        api.get("/club-performance/designation-targets").catch(() => null),
+        api.get("/club-performance/promotion-requests?status=Pending").catch(() => null),
+      ]);
+      if (dtRes?.data?.success) setDesigTargets(dtRes.data.configs || []);
+      if (prRes?.data?.success) setPromoRequests(prRes.data.requests || []);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -244,7 +260,7 @@ export default function ClubIncomePerformance({ report, meta }) {
               rows.map((r) => (
                 <tr key={r.associateCode} className="hover:bg-slate-50">
                   <td className="px-3 py-3 font-extrabold text-slate-900">
-                    #{r.rank}
+                    {r.rank != null ? `#${r.rank}` : <span className="text-slate-400 font-semibold">Unranked</span>}
                   </td>
                   <td className="px-3 py-3">
                     <div className="font-bold text-slate-900">{r.associateName}</div>
@@ -344,6 +360,225 @@ export default function ClubIncomePerformance({ report, meta }) {
 
   return (
     <div className="space-y-5">
+      {/* Pending Promotion Requests Review Panel */}
+      {promoRequests.length > 0 && (
+        <div className="bg-white rounded-2xl border border-amber-200 shadow-xs p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black text-slate-900">
+              Pending Promotion Requests ({promoRequests.length})
+            </h2>
+            <span className="text-[11px] font-semibold text-amber-700">
+              Requires Admin Approval
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {promoRequests.map((pr) => (
+              <div
+                key={pr._id}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-extrabold text-slate-900">
+                    {pr.associateName} ({pr.associateCode})
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                    {pr.targetPeriod} • {pr.periodKey}
+                  </span>
+                </div>
+                <div className="text-slate-700">
+                  {pr.currentDesignation} ({pr.currentCommissionPercentage}%) →{" "}
+                  <strong className="text-emerald-700">
+                    {pr.proposedDesignation} ({pr.proposedCommissionPercentage}%)
+                  </strong>
+                </div>
+                <div className="text-[11px] text-slate-500">{pr.eligibilityEvidence}</div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const reason = window.prompt("Rejection reason (optional):", "Not eligible yet");
+                      if (reason === null) return;
+                      await api.post(`/club-performance/promotion-requests/${pr._id}/review`, {
+                        decision: "Rejected",
+                        notes: reason,
+                      });
+                      await fetchDashboard();
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.post(`/club-performance/promotion-requests/${pr._id}/review`, {
+                        decision: "Approved",
+                        proposedDesignation: pr.proposedDesignation,
+                      });
+                      await fetchDashboard();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                  >
+                    Approve Promotion
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Designation-wise Target Configuration */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black text-slate-900">
+              Designation-wise Target Configuration
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Auto-assigned at registration; use Backfill to assign missing targets to existing Associates without overwriting.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await api.post("/club-performance/targets/backfill", { targetPeriod });
+              setFeedback({ type: "success", text: res.data?.message || "Backfill complete." });
+              await fetchDashboard();
+            }}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+          >
+            Backfill Existing ({targetPeriod})
+          </button>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!desigForm.designation || !desigForm.targetAmount) return;
+            try {
+              setSavingDesigTarget(true);
+              const res = await api.post("/club-performance/designation-targets", {
+                ...desigForm,
+                targetAmount: Number(desigForm.targetAmount),
+              });
+              if (res.data?.success) {
+                setFeedback({ type: "success", text: "Designation target saved." });
+                setDesigForm({ ...desigForm, targetAmount: "" });
+                await fetchDashboard();
+              }
+            } catch (err) {
+              setFeedback({
+                type: "error",
+                text: err.response?.data?.message || "Failed to save designation target.",
+              });
+            } finally {
+              setSavingDesigTarget(false);
+            }
+          }}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs"
+        >
+          <select
+            required
+            value={desigForm.designation}
+            onChange={(e) => setDesigForm({ ...desigForm, designation: e.target.value })}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 font-semibold"
+          >
+            <option value="">Select Designation</option>
+            {(data?.designations || []).map((d) => (
+              <option key={d._id || d.name} value={d.name}>
+                {d.name} ({d.category})
+              </option>
+            ))}
+          </select>
+          <select
+            value={desigForm.associateType}
+            onChange={(e) => setDesigForm({ ...desigForm, associateType: e.target.value })}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 font-semibold"
+          >
+            <option value="Both">Direct &amp; Level</option>
+            <option value="Direct">Direct Only</option>
+            <option value="Level">Level Only</option>
+          </select>
+          <select
+            value={desigForm.targetPeriod}
+            onChange={(e) => setDesigForm({ ...desigForm, targetPeriod: e.target.value })}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 font-semibold"
+          >
+            <option value="Monthly">Monthly</option>
+            <option value="SixMonth">Six-Month</option>
+          </select>
+          <input
+            type="number"
+            min="1"
+            required
+            placeholder="Target Amount (₹)"
+            value={desigForm.targetAmount}
+            onChange={(e) => setDesigForm({ ...desigForm, targetAmount: e.target.value })}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 font-semibold"
+          />
+          <select
+            value={desigForm.status}
+            onChange={(e) => setDesigForm({ ...desigForm, status: e.target.value })}
+            className="px-2.5 py-2 rounded-lg border border-slate-300 font-semibold"
+          >
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+          <button
+            type="submit"
+            disabled={savingDesigTarget}
+            className="px-3 py-2 rounded-lg bg-[#5A0000] text-white font-bold cursor-pointer disabled:opacity-50"
+          >
+            {savingDesigTarget ? "Saving..." : "Save Config"}
+          </button>
+        </form>
+
+        {desigTargets.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+                <tr>
+                  <th className="py-2 px-3">Designation</th>
+                  <th className="py-2 px-3">Type</th>
+                  <th className="py-2 px-3">Period</th>
+                  <th className="py-2 px-3 text-right">Target Amount</th>
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 px-3 text-right">Toggle</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {desigTargets.map((dt) => (
+                  <tr key={dt._id}>
+                    <td className="py-2 px-3 font-bold">{dt.designation}</td>
+                    <td className="py-2 px-3">{dt.associateType}</td>
+                    <td className="py-2 px-3">{dt.targetPeriod}</td>
+                    <td className="py-2 px-3 text-right font-mono font-bold">
+                      {formatRs(dt.targetAmount)}
+                    </td>
+                    <td className="py-2 px-3">{dt.status}</td>
+                    <td className="py-2 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.patch(`/club-performance/designation-targets/${dt._id}`, {
+                            status: dt.status === "Active" ? "Inactive" : "Active",
+                          });
+                          await fetchDashboard();
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-slate-200 text-[11px] font-bold hover:bg-slate-50 cursor-pointer"
+                      >
+                        {dt.status === "Active" ? "Deactivate" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Header + Tabs */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
         <div>

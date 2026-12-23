@@ -33,6 +33,8 @@ export default function AdminHeader({ setSidebarOpen, sidebarCollapsed }) {
   const [rejectionReason, setRejectionReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [nextPlotActionId, setNextPlotActionId] = useState("");
+  const [perfActionFeedback, setPerfActionFeedback] = useState(null);
 
   // Fetch count of pending plot approval requests + admin performance notifications
   const fetchPendingCount = useCallback(async () => {
@@ -98,6 +100,80 @@ export default function AdminHeader({ setSidebarOpen, sidebarCollapsed }) {
       setPerfUnreadCount(0);
     } catch {
       // ignore
+    }
+  };
+
+  const handleOpenNextPlotRequest = async (notif) => {
+    if (!notif.isRead) {
+      await handleMarkPerfNotifRead(notif._id);
+    }
+    setShowNotifications(false);
+    navigate(
+      notif.referenceId
+        ? `/admin/plot-booking?inquiryId=${encodeURIComponent(notif.referenceId)}`
+        : "/admin/plot-booking"
+    );
+  };
+
+  const handleAdminNextPlotApprove = async (notif) => {
+    if (!notif?.referenceId) return;
+    if (
+      !window.confirm(
+        `Approve this Next Plot Request (${notif.referenceNo || ""}) and place the plot On Hold for 42 hours?`
+      )
+    ) {
+      return;
+    }
+    setNextPlotActionId(notif._id);
+    setPerfActionFeedback(null);
+    try {
+      const res = await api.put(`/bookings/next-plot-inquiries/${notif.referenceId}/approve`, {});
+      if (!notif.isRead) {
+        await handleMarkPerfNotifRead(notif._id);
+      }
+      setPerfActionFeedback({
+        type: "success",
+        message: res.data?.message || "Request approved and plot placed On Hold for 42 hours.",
+      });
+      await Promise.all([fetchPendingList(), fetchPendingCount()]);
+    } catch (err) {
+      setPerfActionFeedback({
+        type: "error",
+        message: err.response?.data?.message || "Failed to approve Next Plot Request.",
+      });
+    } finally {
+      setNextPlotActionId("");
+    }
+  };
+
+  const handleAdminNextPlotReject = async (notif) => {
+    if (!notif?.referenceId) return;
+    if (!window.confirm(`Reject this Next Plot Request (${notif.referenceNo || ""})?`)) {
+      return;
+    }
+    const reason = window.prompt("Rejection remarks (optional):", "Rejected by Admin");
+    if (reason === null) return;
+    setNextPlotActionId(notif._id);
+    setPerfActionFeedback(null);
+    try {
+      const res = await api.put(`/bookings/next-plot-inquiries/${notif.referenceId}/reject`, {
+        remarks: reason.trim() || "Rejected by Admin",
+      });
+      if (!notif.isRead) {
+        await handleMarkPerfNotifRead(notif._id);
+      }
+      setPerfActionFeedback({
+        type: "success",
+        message: res.data?.message || "Next Plot Request rejected.",
+      });
+      await Promise.all([fetchPendingList(), fetchPendingCount()]);
+    } catch (err) {
+      setPerfActionFeedback({
+        type: "error",
+        message: err.response?.data?.message || "Failed to reject Next Plot Request.",
+      });
+    } finally {
+      setNextPlotActionId("");
     }
   };
 
@@ -424,7 +500,18 @@ export default function AdminHeader({ setSidebarOpen, sidebarCollapsed }) {
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                  {perfActionFeedback && (
+                    <div
+                      className={`px-3.5 py-2 text-[11px] font-semibold border-b ${
+                        perfActionFeedback.type === "success"
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          : "bg-rose-50 text-rose-700 border-rose-200"
+                      }`}
+                    >
+                      {perfActionFeedback.message}
+                    </div>
+                  )}
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
                     {perfNotifications.map((n) => (
                       <div
                         key={n._id}
@@ -436,13 +523,40 @@ export default function AdminHeader({ setSidebarOpen, sidebarCollapsed }) {
                             <button
                               type="button"
                               onClick={() => handleMarkPerfNotifRead(n._id)}
-                              className="text-[10px] font-bold text-blue-700 hover:underline shrink-0"
+                              className="text-[10px] font-bold text-blue-700 hover:underline shrink-0 cursor-pointer"
                             >
                               Mark Read
                             </button>
                           )}
                         </div>
                         <p className="text-[11px] text-slate-600 mt-0.5">{n.message}</p>
+                        {n.type === "NEXT_PLOT_INQUIRY" && n.referenceId && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenNextPlotRequest(n)}
+                              className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold cursor-pointer"
+                            >
+                              Open Request
+                            </button>
+                            <button
+                              type="button"
+                              disabled={nextPlotActionId === n._id}
+                              onClick={() => handleAdminNextPlotApprove(n)}
+                              className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              Approve Request
+                            </button>
+                            <button
+                              type="button"
+                              disabled={nextPlotActionId === n._id}
+                              onClick={() => handleAdminNextPlotReject(n)}
+                              className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              Reject Request
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

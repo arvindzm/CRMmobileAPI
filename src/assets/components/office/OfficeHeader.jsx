@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import adiShaktiLogo from "../../adi-shakti-logo.png";
 import {
   Menu,
   LogOut,
@@ -54,13 +55,15 @@ export default function OfficeHeader({
           </button>
 
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#5A0000] text-white flex items-center justify-center font-black text-sm shadow-sm">
-              <Building2 size={16} />
-            </div>
+            <img
+              src={adiShaktiLogo}
+              alt="Adi Shakti"
+              className="w-8 h-8 object-contain rounded-lg bg-white p-0.5 border border-slate-100 shadow-sm shrink-0"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-extrabold text-slate-900 tracking-tight">
-                  AucTech Real Estate
+                  Adi Shakti
                 </span>
                 <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#5A0000]/10 text-[#5A0000] border border-[#5A0000]/20">
                   Office User Portal

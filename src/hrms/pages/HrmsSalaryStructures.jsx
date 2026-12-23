@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Trash2, X, IndianRupee, TrendingUp } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   EmptyState,
   FeedbackBanner,
@@ -17,6 +18,8 @@ const emptyForm = {
   allowances: [],
   otherEarnings: [],
   deductions: [],
+  advanceRecoveryEnabled: true,
+  maxAdvanceRecoveryPerMonth: "0",
   remarks: "",
 };
 
@@ -28,9 +31,7 @@ const mapLineItemsForForm = (arr) =>
 
 export default function HrmsSalaryStructures() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canManage =
-    perms.includes("hrms_salary_manage") || me?.hrmsRole === "hr_super_admin";
+  const canCreate = hasHrmsAction(me, "hrms_salary_create", "hrms_salary_manage");
 
   const [items, setItems] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -53,7 +54,7 @@ export default function HrmsSalaryStructures() {
       setLoading(true);
       const [sRes, eRes] = await Promise.all([
         hrmsApi.listSalaryStructures({ employeeId: empFilter || undefined }),
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
       ]);
       setItems(sRes.data || []);
       setEmployees(eRes.data || []);
@@ -204,6 +205,8 @@ export default function HrmsSalaryStructures() {
         allowances: mapLineItemsForForm(latest.allowances),
         otherEarnings: mapLineItemsForForm(latest.otherEarnings),
         deductions: mapLineItemsForForm(latest.deductions),
+        advanceRecoveryEnabled: latest.advanceRecoveryEnabled !== false,
+        maxAdvanceRecoveryPerMonth: String(latest.maxAdvanceRecoveryPerMonth ?? 0),
         remarks: "",
       }));
       setStructureNotice({
@@ -273,7 +276,7 @@ export default function HrmsSalaryStructures() {
             <option value="">All Employees</option>
             {employees.map((e) => <option key={e._id} value={e._id}>{e.fullName} ({e.employeeCode})</option>)}
           </select>
-          {canManage && (
+          {canCreate && (
             <button type="button" onClick={openNewRevisionModal} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer">
               <Plus size={14} /> New Salary Revision
             </button>
@@ -300,7 +303,7 @@ export default function HrmsSalaryStructures() {
                 <th className="py-2.5 px-3">Deductions</th>
                 <th className="py-2.5 px-3">Net Salary</th>
                 <th className="py-2.5 px-3">Status</th>
-                {canManage && <th className="py-2.5 px-3 text-right">Actions</th>}
+                {canCreate && <th className="py-2.5 px-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -317,7 +320,7 @@ export default function HrmsSalaryStructures() {
                     <td className="py-2.5 px-3 font-mono text-rose-700">₹{Number(s.totalDeductions).toLocaleString("en-IN")}</td>
                     <td className="py-2.5 px-3 font-mono font-black text-emerald-700">₹{Number(s.netSalary).toLocaleString("en-IN")}</td>
                     <td className="py-2.5 px-3"><StatusBadge status={s.isActive ? "Active" : "Inactive"} /></td>
-                    {canManage && (
+                    {canCreate && (
                       <td className="py-2.5 px-3 text-right">
                         {isLatest && (
                           <button
@@ -545,6 +548,35 @@ export default function HrmsSalaryStructures() {
               <div>
                 <div className="text-[10px] font-bold uppercase text-slate-500">Current Net</div>
                 <div className="font-mono font-black text-emerald-700">₹{revisionPreview.netSalary.toLocaleString("en-IN")}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.advanceRecoveryEnabled)}
+                  onChange={(e) =>
+                    setForm({ ...form, advanceRecoveryEnabled: e.target.checked })
+                  }
+                />
+                Enable Advance Recovery in Payroll
+              </label>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block mb-0.5">
+                  Monthly Advance Limit (₹, 0 = use installment)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  disabled={!form.advanceRecoveryEnabled}
+                  value={form.maxAdvanceRecoveryPerMonth}
+                  onChange={(e) =>
+                    setForm({ ...form, maxAdvanceRecoveryPerMonth: e.target.value })
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-50"
+                />
               </div>
             </div>
 

@@ -63,6 +63,7 @@ function fmtDate(val) {
 export default function PayEmi() {
   // ─── 1. Filter / Search Criteria (Top Card from Reference Image) ────────────
   const [searchParams, setSearchParams] = useState({
+    bookingNo: "",
     site: "",
     sector: "",
     block: "",
@@ -233,9 +234,7 @@ export default function PayEmi() {
     resetPlotDetails();
   };
 
-  const resetPlotDetails = () => {
-    setSearchStatus("idle");
-    setStatusMessage("");
+  const clearFetchedDataOnly = () => {
     setPlotData(null);
     setBookingData(null);
     setFinancialSummary(null);
@@ -243,42 +242,47 @@ export default function PayEmi() {
     setPlotEmiPayments([]);
   };
 
+  const resetPlotDetails = () => {
+    setSearchStatus("idle");
+    setStatusMessage("");
+    clearFetchedDataOnly();
+  };
+
   // ─── Fetch Plot & EMI Details from Backend (Get Details Button) ─────────────
   const handleGetDetails = async (e) => {
     if (e) e.preventDefault();
 
-    if (!searchParams.site.trim()) {
-      setSearchStatus("not_found");
-      setStatusMessage("Please select Site");
-      return;
-    }
-    if (!searchParams.sector.trim()) {
-      setSearchStatus("not_found");
-      setStatusMessage("Please select Sector");
-      return;
-    }
-    if (!searchParams.block.trim()) {
-      setSearchStatus("not_found");
-      setStatusMessage("Please select Block");
-      return;
-    }
-    if (!searchParams.plotNumber.trim()) {
-      setSearchStatus("not_found");
-      setStatusMessage("Please enter Plot Number");
-      return;
+    const cleanBookingNo = searchParams.bookingNo.trim().toUpperCase();
+    if (!cleanBookingNo) {
+      if (!searchParams.site.trim()) {
+        clearFetchedDataOnly();
+        setSearchStatus("not_found");
+        setStatusMessage("Please enter a Booking Reference or select Site and Plot Number.");
+        return;
+      }
+      if (!searchParams.plotNumber.trim()) {
+        clearFetchedDataOnly();
+        setSearchStatus("not_found");
+        setStatusMessage("Please enter Plot Number");
+        return;
+      }
     }
 
+    clearFetchedDataOnly();
     setFetchingDetails(true);
     setSearchStatus("searching");
     setStatusMessage("");
 
     try {
-      const q = new URLSearchParams({
-        site: searchParams.site.trim(),
-        plotNumber: searchParams.plotNumber.trim(),
-      });
-      if (searchParams.sector.trim()) q.append("sector", searchParams.sector.trim());
-      if (searchParams.block.trim()) q.append("block", searchParams.block.trim());
+      const q = new URLSearchParams();
+      if (cleanBookingNo) {
+        q.append("bookingNo", cleanBookingNo);
+      } else {
+        q.append("site", searchParams.site.trim());
+        q.append("plotNumber", searchParams.plotNumber.trim());
+        if (searchParams.sector.trim()) q.append("sector", searchParams.sector.trim());
+        if (searchParams.block.trim()) q.append("block", searchParams.block.trim());
+      }
 
       const res = await api.get(`/plot-payments/emi-schedule?${q.toString()}`);
 
@@ -290,7 +294,10 @@ export default function PayEmi() {
         setEmiSchedule(schedule || []);
         setPlotEmiPayments(emiPayments || []);
         setSearchStatus("found");
-        setStatusMessage(`Plot ${plot.plotNumber} retrieved successfully.`);
+        setStatusMessage(
+          res.data?.message ||
+            `Booking ${booking?.bookingNo || ""} / Plot ${plot.plotNumber} retrieved successfully.`
+        );
 
         // Pre-fill payment form with next due installment
         const nextInst = summary?.nextInstallmentNo || 1;
@@ -302,15 +309,15 @@ export default function PayEmi() {
           amount: nextAmount > 0 ? nextAmount : "",
         }));
       } else {
+        clearFetchedDataOnly();
         setSearchStatus("not_found");
         setStatusMessage(res.data?.message || "No record found !");
-        resetPlotDetails();
       }
     } catch (err) {
       console.error("Get Details Error:", err);
+      clearFetchedDataOnly();
       setSearchStatus("not_found");
       setStatusMessage(err?.response?.data?.message || "No record found !");
-      resetPlotDetails();
     } finally {
       setFetchingDetails(false);
     }
@@ -353,6 +360,8 @@ export default function PayEmi() {
         plotNumber: plotData.plotNumber,
         plotId: plotData.id,
         bookingId: bookingData?.id || null,
+        bookingNo: bookingData?.bookingNo || "",
+        idempotencyKey: `emi-${bookingData?.bookingNo || plotData.id}-${paymentForm.installmentNo}-${payAmt}-${paymentForm.paymentDate}`,
         customerId: bookingData?.customerId || null,
         customerCode: bookingData?.customerCode || "",
         customerName: bookingData?.customerName || "Customer",
@@ -551,16 +560,33 @@ export default function PayEmi() {
       {/* ── Section 1: Top Search Card (Exact Reference Image Layout) ────────── */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-5 sm:p-6 transition-all hover:shadow-md">
         <form onSubmit={handleGetDetails}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
+            {/* 0. Booking Reference (Direct Search) */}
+            <div>
+              <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                Booking Reference
+              </label>
+              <input
+                type="text"
+                value={searchParams.bookingNo}
+                onChange={(e) => {
+                  setSearchParams((prev) => ({ ...prev, bookingNo: e.target.value }));
+                  resetPlotDetails();
+                }}
+                placeholder="e.g. BK-20261205-F99DFA"
+                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#701a28]/25 focus:border-[#701a28] transition-all shadow-sm hover:border-slate-400"
+              />
+            </div>
+
             {/* 1. Select Site */}
             <div>
               <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                Select Site <span className="text-red-500 font-bold">*</span>
+                Select Site {!searchParams.bookingNo.trim() && <span className="text-red-500 font-bold">*</span>}
               </label>
               <select
                 value={searchParams.site}
                 onChange={handleSiteChange}
-                required
+                required={!searchParams.bookingNo.trim()}
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#701a28]/25 focus:border-[#701a28] transition-all cursor-pointer shadow-sm hover:border-slate-400"
               >
                 <option value="">Select Site</option>
@@ -575,13 +601,12 @@ export default function PayEmi() {
             {/* 2. Select Sector */}
             <div>
               <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                Select Sector <span className="text-red-500 font-bold">*</span>
+                Select Sector
               </label>
               <select
                 value={searchParams.sector}
                 onChange={handleSectorChange}
                 disabled={!searchParams.site}
-                required
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#701a28]/25 focus:border-[#701a28] transition-all cursor-pointer shadow-sm hover:border-slate-400 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
               >
                 <option value="">Select Sector</option>
@@ -596,13 +621,12 @@ export default function PayEmi() {
             {/* 3. Select Block */}
             <div>
               <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                Select Block <span className="text-red-500 font-bold">*</span>
+                Select Block
               </label>
               <select
                 value={searchParams.block}
                 onChange={handleBlockChange}
                 disabled={!searchParams.site || !searchParams.sector}
-                required
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#701a28]/25 focus:border-[#701a28] transition-all cursor-pointer shadow-sm hover:border-slate-400 disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
               >
                 <option value="">Select Block</option>
@@ -617,7 +641,7 @@ export default function PayEmi() {
             {/* 4. Plot Number */}
             <div>
               <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                Plot Number <span className="text-red-500 font-bold">*</span>
+                Plot Number {!searchParams.bookingNo.trim() && <span className="text-red-500 font-bold">*</span>}
               </label>
               <input
                 type="text"
@@ -627,7 +651,7 @@ export default function PayEmi() {
                   resetPlotDetails();
                 }}
                 placeholder="Plot Number"
-                required
+                required={!searchParams.bookingNo.trim()}
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#701a28]/25 focus:border-[#701a28] transition-all shadow-sm hover:border-slate-400"
               />
             </div>
@@ -783,34 +807,53 @@ export default function PayEmi() {
                   <span className="text-xs uppercase font-semibold text-slate-300">
                     EMI Summary
                   </span>
-                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded text-white font-medium">
-                    {financialSummary?.noOfEmi || 12} Total EMIs
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {financialSummary?.isFullyPaid && (
+                      <span className="text-[11px] bg-emerald-500 text-white px-2 py-0.5 rounded font-bold">
+                        FULLY PAID
+                      </span>
+                    )}
+                    <span className="text-xs bg-white/20 px-2 py-0.5 rounded text-white font-medium">
+                      {financialSummary?.paidInstallmentsCount || 0} / {financialSummary?.noOfEmi || 0} Paid
+                    </span>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 mt-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
                   <div>
-                    <span className="text-[11px] text-slate-300 block">Total Plot Value</span>
-                    <span className="text-base sm:text-lg font-bold">
+                    <span className="text-[11px] text-slate-300 block">Total Plot Cost</span>
+                    <span className="text-sm sm:text-base font-bold">
                       {fmtMoney(financialSummary?.totalPlotAmount)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-300 block">Total Paid So Far</span>
-                    <span className="text-base sm:text-lg font-bold text-emerald-300">
-                      {fmtMoney(financialSummary?.totalPaidSoFar)}
+                    <span className="text-[11px] text-slate-300 block">Booking Paid</span>
+                    <span className="text-sm sm:text-base font-bold text-slate-100">
+                      {fmtMoney(financialSummary?.bookingDownPayment)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-300 block">Balance Remaining</span>
-                    <span className="text-base sm:text-lg font-bold text-amber-300">
-                      {fmtMoney(financialSummary?.balanceRemaining)}
+                    <span className="text-[11px] text-slate-300 block">Total EMI Amount</span>
+                    <span className="text-sm sm:text-base font-bold text-sky-200">
+                      {fmtMoney(financialSummary?.totalEmiAmount)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-300 block">Standard Monthly EMI</span>
-                    <span className="text-base sm:text-lg font-bold text-sky-200">
-                      {fmtMoney(financialSummary?.standardEmiAmount)}
+                    <span className="text-[11px] text-slate-300 block">Total EMI Paid</span>
+                    <span className="text-sm sm:text-base font-bold text-emerald-300">
+                      {fmtMoney(financialSummary?.totalEmiPaid)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-300 block">Remaining EMI</span>
+                    <span className="text-sm sm:text-base font-bold text-amber-300">
+                      {fmtMoney(financialSummary?.remainingEmiAmount ?? financialSummary?.balanceRemaining)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-slate-300 block">Pending EMIs</span>
+                    <span className="text-sm sm:text-base font-bold text-rose-200">
+                      {financialSummary?.pendingInstallmentsCount ?? 0}
                     </span>
                   </div>
                 </div>
@@ -1040,13 +1083,18 @@ export default function PayEmi() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingPayment}
-                    className="bg-[#701a28] hover:bg-[#58141f] text-white font-semibold px-7 py-2.5 rounded-lg text-sm transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
+                    disabled={submittingPayment || financialSummary?.isFullyPaid}
+                    className="bg-[#701a28] hover:bg-[#58141f] text-white font-semibold px-7 py-2.5 rounded-lg text-sm transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {submittingPayment ? (
                       <>
                         <Loader2 size={16} className="animate-spin" />
                         <span>Saving EMI Payment...</span>
+                      </>
+                    ) : financialSummary?.isFullyPaid ? (
+                      <>
+                        <Check size={16} />
+                        <span>All EMIs Paid</span>
                       </>
                     ) : (
                       <>
@@ -1151,7 +1199,8 @@ export default function PayEmi() {
                   </tr>
                 ) : (
                   emiSchedule.map((inst) => {
-                    const isPaid = inst.status === "Paid";
+                    const isPaid = inst.status === "Paid" || inst.rawStatus === "Paid";
+                    const isLocked = Boolean(inst.isLocked) || inst.status === "Locked";
                     const isPartial = inst.status === "Partially Paid";
                     const isOverdue = inst.status === "Overdue";
 
@@ -1216,13 +1265,17 @@ export default function PayEmi() {
                             <span className="text-emerald-600 font-semibold text-xs flex items-center justify-center gap-1">
                               <CheckCircle2 size={15} /> Paid
                             </span>
+                          ) : isLocked ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded bg-slate-100 text-slate-500 text-xs font-semibold border border-slate-200">
+                              Locked
+                            </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleSelectInstallmentToPay(inst)}
                               className="px-3 py-1 bg-[#701a28] hover:bg-[#58141f] text-white text-xs font-semibold rounded shadow-sm hover:shadow transition-all cursor-pointer"
                             >
-                              Pay This EMI
+                              Pay Now
                             </button>
                           )}
                         </td>

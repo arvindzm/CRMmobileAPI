@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Play, Settings, Send, Check, X as XIcon, CreditCard, Eye, Upload, RefreshCw } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   EmptyState,
   FeedbackBanner,
@@ -12,16 +13,16 @@ import {
 
 export default function HrmsPayroll() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const isSuper = me?.hrmsRole === "hr_super_admin";
-  const canGenerate = perms.includes("hrms_payroll_generate") || isSuper;
-  const canApprove = perms.includes("hrms_payroll_approve") || isSuper;
-  const canPay = perms.includes("hrms_payroll_pay") || isSuper;
+  const canGenerate = hasHrmsAction(me, "hrms_payroll_generate");
+  const canApprove = hasHrmsAction(me, "hrms_payroll_approve");
+  const canPay = hasHrmsAction(me, "hrms_payroll_pay");
 
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year, setYear] = useState(new Date().getFullYear());
   const [statusFilter, setStatusFilter] = useState("All");
+  const [departmentFilter, setDepartmentFilter] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
+  const [departments, setDepartments] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [payrolls, setPayrolls] = useState([]);
   const [config, setConfig] = useState(null);
@@ -59,26 +60,29 @@ export default function HrmsPayroll() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [pRes, cRes, eRes] = await Promise.all([
+      const [pRes, cRes, eRes, dRes] = await Promise.all([
         hrmsApi.listPayrolls({
           month,
           year,
           status: statusFilter,
+          departmentName: departmentFilter || undefined,
           employeeId: employeeFilter || undefined,
         }),
-        hrmsApi.getPayrollConfig(),
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.getPayrollConfig().catch(() => ({ data: null })),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
+        hrmsApi.listDepartments().catch(() => ({ data: [] })),
       ]);
       setPayrolls(pRes.data || []);
       setConfig(cRes.data || null);
       if (cRes.data) setCfgForm(cRes.data);
       setEmployees(eRes.data || []);
+      setDepartments(dRes.data || []);
     } catch (err) {
       setFeedback({ type: "error", text: err.response?.data?.message || "Failed to load payroll." });
     } finally {
       setLoading(false);
     }
-  }, [month, year, statusFilter, employeeFilter]);
+  }, [month, year, statusFilter, departmentFilter, employeeFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,6 +331,12 @@ export default function HrmsPayroll() {
               <option value="Paid">Paid</option>
               <option value="Rejected">Rejected</option>
             </select>
+            <select value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold">
+              <option value="">All Departments</option>
+              {departments.map((d) => (
+                <option key={d._id} value={d.name}>{d.name}</option>
+              ))}
+            </select>
             <select value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold">
               <option value="">All Employees</option>
               {employees.map((e) => (
@@ -368,43 +378,87 @@ export default function HrmsPayroll() {
           <EmptyState text="No payroll records for the selected period." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
+            <table className="w-full min-w-[1850px] text-left text-xs border-collapse">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10.5px]">
                 <tr>
-                  <th className="py-2.5 px-3">Employee</th>
-                  <th className="py-2.5 px-3">Paid / LOP</th>
-                  <th className="py-2.5 px-3">Gross Salary</th>
-                  <th className="py-2.5 px-3">Half-Day Ded.</th>
-                  <th className="py-2.5 px-3">Absent / LOP Ded.</th>
-                  <th className="py-2.5 px-3">Other Ded.</th>
-                  <th className="py-2.5 px-3">Total Ded.</th>
-                  <th className="py-2.5 px-3">OT (Hrs / Amt)</th>
-                  <th className="py-2.5 px-3">Net Payable</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Employee</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Dept / Desig</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Monthly Salary</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Cal. Days</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Present</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Absent</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Appr. Leave</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Half-Day</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Holidays</th>
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">OT Hrs</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">OT Amt</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Bonus</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Gross Earn.</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">LOP Ded.</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Half-Day Ded.</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Other Ded.</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Total Adv.</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Recovery Mode</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Prev. Recovery</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Curr. Adv Ded.</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Rem. Adv</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Net Payable</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-3 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {payrolls.map((p) => {
+                  const att = p.attendanceSummary || {};
+                  const earn = p.earnings || {};
                   const ded = p.deductionsBreakdown || {};
+                  const adv = p.advanceSummary || {};
                   const halfDed = Number(ded.halfDayDeduction ?? 0);
                   const absentDed = Number(ded.absentLopDeduction ?? ded.lopDeduction ?? 0);
                   const otherDed = Number(ded.otherDeductions ?? ded.structureDeductions ?? 0);
-                  const totalDed = Number(ded.totalDeductions ?? 0);
-                  const grossDisplay = Number(p.salarySnapshot?.grossSalary ?? p.earnings?.grossEarned ?? 0);
+                  const monthlySalary = Number(p.salarySnapshot?.grossSalary ?? 0);
+                  const grossEarned = Number(earn.grossEarned ?? 0);
+                  const bonusAmt = Number(earn.bonusAmount ?? 0);
+                  const totalAdvAmt = Number(adv.totalAdvanceAmount ?? adv.previousAdvanceBalance ?? 0);
+                  const prevRecoveredAmt = Number(adv.previousRecoveredAmount ?? 0);
+                  const recModes = Array.isArray(adv.recoveryModes) && adv.recoveryModes.length > 0
+                    ? adv.recoveryModes.join(", ")
+                    : "—";
+                  const prevAdv = Number(adv.previousAdvanceBalance ?? 0);
+                  const currAdv = Number(adv.currentAdvanceDeduction ?? ded.advanceDeduction ?? 0);
+                  const remAdv = Number(adv.remainingAdvanceBalance ?? Math.max(0, prevAdv - currAdv));
                   return (
                   <tr key={p._id} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 px-3 font-bold">{p.employeeSnapshot?.fullName} <span className="font-mono text-slate-500">({p.employeeSnapshot?.employeeCode})</span></td>
-                    <td className="py-2.5 px-3 font-mono">{p.attendanceSummary?.paidDays} / <span className="text-rose-700">{p.attendanceSummary?.lopDays}</span></td>
-                    <td className="py-2.5 px-3 font-mono">₹{grossDisplay.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3 font-mono text-amber-700">₹{halfDed.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3 font-mono text-rose-700">₹{absentDed.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700">₹{otherDed.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-rose-700">₹{totalDed.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3 font-mono">{p.attendanceSummary?.approvedOvertimeHours || 0}h / <span className="text-sky-700">₹{Number(p.earnings?.overtimeAmount || 0).toLocaleString("en-IN")}</span></td>
-                    <td className="py-2.5 px-3 font-mono font-black text-emerald-700">₹{Number(p.netPayable || 0).toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-3"><StatusBadge status={p.status} /></td>
-                    <td className="py-2.5 px-3 text-right space-x-1">
+                    <td className="py-2.5 px-3 font-bold whitespace-nowrap">
+                      <div>{p.employeeSnapshot?.fullName}</div>
+                      <div className="font-mono text-[10.5px] text-slate-500">{p.employeeSnapshot?.employeeCode}</div>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <div className="font-semibold text-slate-800">{p.employeeSnapshot?.departmentName || "—"}</div>
+                      <div className="text-[10.5px] text-slate-500">{p.employeeSnapshot?.designation || "—"}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">₹{monthlySalary.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums">{att.totalPeriodDays ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums text-emerald-700 font-bold">{att.presentDays ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums text-rose-700">{att.absentDays ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums text-sky-700">{att.paidLeaveDays ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums text-amber-700">{att.halfDayCount ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums">{att.holidayDays ?? 0}</td>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums">{att.approvedOvertimeHours ?? 0}h</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-sky-700 whitespace-nowrap">₹{Number(earn.overtimeAmount || 0).toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">₹{bonusAmt.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap">₹{grossEarned.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-700 whitespace-nowrap">₹{absentDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">₹{halfDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">₹{otherDed.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">₹{totalAdvAmt.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-[11px] font-semibold text-slate-700">{recModes}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">₹{prevRecoveredAmt.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-700 font-bold whitespace-nowrap">₹{currAdv.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap">₹{remAdv.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-black text-emerald-700 tabular-nums whitespace-nowrap">₹{Number(p.netPayable || 0).toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap"><StatusBadge status={p.status} /></td>
+                    <td className="py-2.5 px-3 text-right space-x-1 whitespace-nowrap">
                       <button type="button" onClick={() => setDetailItem(p)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Breakdown"><Eye size={13} /></button>
                       {p.status === "Draft" && canGenerate && (
                         <button type="button" onClick={() => handleSubmit(p._id)} className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer" title="Submit for Approval"><Send size={13} /></button>
@@ -593,13 +647,30 @@ export default function HrmsPayroll() {
               <div>Other Earnings: <strong>₹{detailItem.earnings?.otherEarningsEarned ?? 0}</strong></div>
               <div>Gross Earned: <strong>₹{detailItem.earnings?.grossEarned ?? 0}</strong></div>
               <div>OT ({detailItem.attendanceSummary?.approvedOvertimeHours || 0}h): <strong>₹{detailItem.earnings?.overtimeAmount || 0}</strong></div>
+              <div>Bonus: <strong className="text-emerald-700">₹{detailItem.earnings?.bonusAmount ?? 0}</strong></div>
               <div>Half-Day Ded.: <strong className="text-amber-700">₹{detailItem.deductionsBreakdown?.halfDayDeduction ?? 0}</strong></div>
               <div>Absent / LOP Ded.: <strong className="text-rose-700">₹{detailItem.deductionsBreakdown?.absentLopDeduction ?? detailItem.deductionsBreakdown?.lopDeduction ?? 0}</strong></div>
               <div>Other Ded.: <strong>₹{detailItem.deductionsBreakdown?.otherDeductions ?? detailItem.deductionsBreakdown?.structureDeductions ?? 0}</strong></div>
+              <div>Total Advance: <strong>₹{detailItem.advanceSummary?.totalAdvanceAmount ?? detailItem.advanceSummary?.previousAdvanceBalance ?? 0}</strong></div>
+              <div>Recovery Mode: <strong>{(detailItem.advanceSummary?.recoveryModes || []).join(", ") || "—"}</strong></div>
+              <div>Prev. Recovery: <strong>₹{detailItem.advanceSummary?.previousRecoveredAmount ?? 0}</strong></div>
+              <div>Curr. Advance Ded.: <strong className="text-rose-700">₹{detailItem.advanceSummary?.currentAdvanceDeduction ?? detailItem.deductionsBreakdown?.advanceDeduction ?? 0}</strong></div>
+              <div>Remaining Advance: <strong>₹{detailItem.advanceSummary?.remainingAdvanceBalance ?? 0}</strong></div>
               <div>Total Ded.: <strong className="text-rose-700">₹{detailItem.deductionsBreakdown?.totalDeductions ?? 0}</strong></div>
               <div>Net Payable: <strong className="text-emerald-700">₹{detailItem.netPayable}</strong></div>
               <div>Status: <strong>{detailItem.status}</strong></div>
             </div>
+            {Array.isArray(detailItem.bonusBreakdown) && detailItem.bonusBreakdown.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                <div className="text-[10px] font-black uppercase text-emerald-800">Bonus Breakdown</div>
+                {detailItem.bonusBreakdown.map((b, i) => (
+                  <div key={i} className="flex justify-between text-[11px]">
+                    <span>{b.bonusCode} — {b.reason} ({b.bonusType})</span>
+                    <strong className="font-mono">₹{Number(b.amount || 0).toLocaleString("en-IN")}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
             {detailItem.paymentId && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
                 <div>

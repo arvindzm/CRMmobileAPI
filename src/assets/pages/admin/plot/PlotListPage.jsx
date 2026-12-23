@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Filter, Search, Copy, FileText, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, X } from "lucide-react";
 import api from "../../../../services/api";
+import BookingLetterModal from "./BookingLetterModal";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 function fmt(val) {
@@ -25,23 +26,12 @@ function fmtDate(val) {
 const PAGE_SIZES = [10, 25, 50, 100];
 
 export default function PlotListPage() {
-  // ── Filter state ────────────────────────────────────────────────────────
+  // ── Filter state (Customer ID & Date Range only) ────────────────────────
   const [filters, setFilters] = useState({
     customerId: "",
-    associateId: "",
     fromDate: "",
     toDate: "",
-    bookingNo: "",
-    site: "",
-    sector: "",
-    block: "",
-    plotNumber: "",
   });
-
-  // ── Master data for dropdowns ───────────────────────────────────────────
-  const [sites, setSites] = useState([]);
-  const [sectors, setSectors] = useState([]);
-  const [blocks, setBlocks] = useState([]);
 
   // ── Table state ─────────────────────────────────────────────────────────
   const [rows, setRows] = useState([]);
@@ -49,23 +39,12 @@ export default function PlotListPage() {
   const [error, setError] = useState(null);
   const [searched, setSearched] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState(null);
+  const [activeLetterModal, setActiveLetterModal] = useState(null); // { booking, letterType }
 
   // ── Pagination & search ─────────────────────────────────────────────────
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [tableSearch, setTableSearch] = useState("");
-
-  // ─── Load master dropdown data once ─────────────────────────────────────
-  useEffect(() => {
-    api.get("/plots/filters-meta").then((res) => {
-      if (res.data?.success) {
-        const meta = res.data.filtersMeta || {};
-        setSites(meta.sites || []);
-        setSectors(meta.sectors || []);
-        setBlocks(meta.blocks || []);
-      }
-    }).catch(() => {});
-  }, []);
 
   // ── Fetch bookings ───────────────────────────────────────────────────────
   const fetchBookings = useCallback(async () => {
@@ -74,15 +53,9 @@ export default function PlotListPage() {
     setSearched(true);
     try {
       const params = new URLSearchParams();
-      if (filters.customerId.trim())  params.append("customerId",  filters.customerId.trim());
-      if (filters.associateId.trim()) params.append("associateId", filters.associateId.trim());
-      if (filters.fromDate)           params.append("fromDate",    filters.fromDate);
-      if (filters.toDate)             params.append("toDate",      filters.toDate);
-      if (filters.bookingNo.trim())   params.append("bookingNo",   filters.bookingNo.trim());
-      if (filters.site)               params.append("site",        filters.site);
-      if (filters.sector)             params.append("sector",      filters.sector);
-      if (filters.block)              params.append("block",       filters.block);
-      if (filters.plotNumber.trim())  params.append("plotNumber",  filters.plotNumber.trim());
+      if (filters.customerId.trim()) params.append("customerId", filters.customerId.trim());
+      if (filters.fromDate)          params.append("fromDate",   filters.fromDate);
+      if (filters.toDate)            params.append("toDate",     filters.toDate);
 
       const res = await api.get(`/bookings?${params.toString()}`);
       const data = res.data;
@@ -97,18 +70,16 @@ export default function PlotListPage() {
     }
   }, [filters]);
 
-  // ── Auto-fetch bookings when Customer ID or Associate ID is entered ───────
+  // ── Auto-fetch bookings when Customer ID is entered ───────────────────────
   useEffect(() => {
-    const hasCustomer = filters.customerId.trim().length > 0;
-    const hasAssociate = filters.associateId.trim().length > 0;
-    if (!hasCustomer && !hasAssociate) return;
+    if (!filters.customerId.trim()) return;
 
     const timer = setTimeout(() => {
       fetchBookings();
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [filters.customerId, filters.associateId, fetchBookings]);
+  }, [filters.customerId, fetchBookings]);
 
   // ── Filtered rows (table search) ─────────────────────────────────────────
   const filteredRows = rows.filter((r) => {
@@ -233,7 +204,7 @@ export default function PlotListPage() {
         </div>
 
         {/* filter grid */}
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Customer ID */}
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-slate-600">Customer ID</label>
@@ -247,23 +218,6 @@ export default function PlotListPage() {
                 }
               }}
               placeholder="Search by Customer ID"
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900"
-            />
-          </div>
-
-          {/* Associate ID */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Associate ID</label>
-            <input
-              type="text" name="associateId" value={filters.associateId}
-              onChange={handleFilterChange}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  fetchBookings();
-                }
-              }}
-              placeholder="Search by Associate ID"
               className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900"
             />
           </div>
@@ -284,68 +238,6 @@ export default function PlotListPage() {
             <input
               type="date" name="toDate" value={filters.toDate}
               onChange={handleFilterChange}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900"
-            />
-          </div>
-
-          {/* Booking No */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Booking No</label>
-            <input
-              type="text" name="bookingNo" value={filters.bookingNo}
-              onChange={handleFilterChange} placeholder="Booking No"
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900"
-            />
-          </div>
-
-          {/* Select Site */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Select Site</label>
-            <select
-              name="site" value={filters.site} onChange={handleFilterChange}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900 bg-white"
-            >
-              <option value="">Select Site</option>
-              {sites.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Select Sector */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Select Sector</label>
-            <select
-              name="sector" value={filters.sector} onChange={handleFilterChange}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900 bg-white"
-            >
-              <option value="">Select Sector</option>
-              {sectors.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Select Block */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Select Block</label>
-            <select
-              name="block" value={filters.block} onChange={handleFilterChange}
-              className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900 bg-white"
-            >
-              <option value="">Select Block</option>
-              {blocks.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Plot Number */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-slate-600">Plot Number</label>
-            <input
-              type="text" name="plotNumber" value={filters.plotNumber}
-              onChange={handleFilterChange} placeholder="Plot Number"
               className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-900"
             />
           </div>
@@ -410,7 +302,7 @@ export default function PlotListPage() {
                   {[
                     "S NO.","BOOKING NO","CUSTOMER INFO","ASSOCIATE INFO",
                     "PLOT DETAILS","RATE / AREA","AMOUNT / DISCOUNT","PLC",
-                    "NET AMOUNT","TOTAL PAID / 30% STATUS","BOOKING DATE","PAYMENT PLAN","ACTION",
+                    "NET AMOUNT","TOTAL PAID / 30% STATUS","BOOKING DATE","PAYMENT PLAN","LETTERS","ACTION",
                   ].map((h) => (
                     <th key={h} className="px-3 py-2.5 font-semibold whitespace-nowrap border-r border-slate-600 last:border-r-0">
                       {h}
@@ -421,30 +313,30 @@ export default function PlotListPage() {
               <tbody>
                 {!searched && (
                   <tr>
-                    <td colSpan={13} className="text-center py-10 text-slate-400 text-sm">
+                    <td colSpan={14} className="text-center py-10 text-slate-400 text-sm">
                       Use the filters above and click <strong>Get Booking List</strong> to load data.
                     </td>
                   </tr>
                 )}
                 {searched && loading && (
                   <tr>
-                    <td colSpan={13} className="text-center py-10 text-slate-400 text-sm">Loading…</td>
+                    <td colSpan={14} className="text-center py-10 text-slate-400 text-sm">Loading…</td>
                   </tr>
                 )}
                 {searched && !loading && pageRows.length === 0 && (
                   <tr>
-                    <td colSpan={13} className="text-center py-10 text-slate-400 text-sm">No data available in table</td>
+                    <td colSpan={14} className="text-center py-10 text-slate-400 text-sm">No data available in table</td>
                   </tr>
                 )}
                 {!loading && pageRows.map((r, idx) => {
                   const sNo = startIdx + idx + 1;
                   const customerName = r.customerName || r.customer?.name || "—";
-                  const customerId   = r.customerId   || r.customer?.loginId || "";
+                  const customerId   = r.customerCode || r.customerId || r.customer?.loginId || "";
                   const associateName = r.associateName || r.associate?.name || "—";
-                  const associateId   = r.associateId   || r.associate?.loginId || "";
-                  const site        = r.plot?.site     || r.site        || "";
-                  const sector      = r.plot?.sector   || r.sector      || "";
-                  const block       = r.plot?.block    || r.block       || "";
+                  const associateId   = r.associateCode || r.associateId || r.associate?.loginId || "";
+                  const site        = r.siteName     || r.plot?.site     || r.site        || "";
+                  const sector      = r.sectorName   || r.plot?.sector   || r.sector      || "";
+                  const block       = r.blockName    || r.plot?.block    || r.block       || "";
                   const plotNo      = r.plot?.plotNumber || r.plotNumber || "—";
                   const plotSize    = r.plot?.size     || r.plotSize    || "—";
                   const rate        = r.plotRate       || r.ratePerSqft || "";
@@ -507,6 +399,47 @@ export default function PlotListPage() {
                       <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap">{bookDate}</td>
                       {/* Payment Plan */}
                       <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap">{plan}</td>
+                      {/* Letters */}
+                      <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setActiveLetterModal({ booking: r, letterType: "welcome" })}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              r.welcomeEligible
+                                ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                                : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                            }`}
+                            title="Welcome Letter (Min Booking Amount)"
+                          >
+                            Welcome
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveLetterModal({ booking: r, letterType: "allotment" })}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              r.allotmentEligible
+                                ? "bg-blue-50 text-blue-800 border-blue-300 hover:bg-blue-100"
+                                : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                            }`}
+                            title="Allotment Letter (30% Payment)"
+                          >
+                            Allotment
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveLetterModal({ booking: r, letterType: "agreement" })}
+                            className={`px-2 py-1 rounded text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              r.agreementEligible
+                                ? "bg-purple-50 text-purple-800 border-purple-300 hover:bg-purple-100"
+                                : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                            }`}
+                            title="Agreement Letter (50% Payment)"
+                          >
+                            Agreement
+                          </button>
+                        </div>
+                      </td>
                       {/* Action */}
                       <td className="px-3 py-2 border-b border-slate-100">
                         <button
@@ -737,6 +670,15 @@ export default function PlotListPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Customer Letter Modal (Welcome / Allotment / Agreement) ─────── */}
+      {activeLetterModal && (
+        <BookingLetterModal
+          booking={activeLetterModal.booking}
+          letterType={activeLetterModal.letterType}
+          onClose={() => setActiveLetterModal(null)}
+        />
       )}
     </div>
   );

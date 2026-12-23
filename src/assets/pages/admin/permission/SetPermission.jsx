@@ -22,6 +22,7 @@ import {
   Network,
   UsersRound,
   LayoutDashboard,
+  Building2,
 } from "lucide-react";
 import api from "../../../../services/api";
 
@@ -32,6 +33,7 @@ const MODULE_ICONS = {
   associate: Users,
   customer: UsersRound,
   dashboard: LayoutDashboard,
+  hrms: Building2,
 };
 
 export default function SetPermission() {

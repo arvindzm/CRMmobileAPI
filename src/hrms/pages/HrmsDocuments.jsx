@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Upload, FileText, Search, Lock } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   EmptyState,
   FeedbackBanner,
@@ -10,11 +11,10 @@ import {
 
 export default function HrmsDocuments() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
   const canUpload =
-    perms.includes("hrms_file_upload") ||
-    perms.includes("hrms_employee_manage") ||
-    me?.hrmsRole === "hr_super_admin";
+    hasHrmsAction(me, "hrms_file_upload") ||
+    hasHrmsAction(me, "hrms_employee_create", "hrms_employee_manage") ||
+    hasHrmsAction(me, "hrms_employee_edit", "hrms_employee_manage");
 
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,7 +27,9 @@ export default function HrmsDocuments() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await hrmsApi.listEmployees({ limit: 100 });
+      const res = hasHrmsAction(me, "hrms_employee_view", "hrms_employee_manage")
+        ? await hrmsApi.listEmployees({ limit: 100 })
+        : await hrmsApi.listEmployeeLookup();
       setEmployees(res.data || []);
     } catch (err) {
       setFeedback({ type: "error", text: err.response?.data?.message || "Failed to load documents." });

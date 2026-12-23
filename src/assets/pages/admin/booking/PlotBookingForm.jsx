@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Users,
   MapPin,
@@ -35,6 +35,8 @@ const PAYMENT_PLANS = [
 
 export default function PlotBookingForm() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const prefillAppliedRef = useRef(false);
 
   // Master Data loaded from MongoDB
   const [loadingMasters, setLoadingMasters] = useState(true);
@@ -47,9 +49,16 @@ export default function PlotBookingForm() {
 
   // Loading indicators for cascading dropdowns & lookups
   const [loadingPlots, setLoadingPlots] = useState(false);
+  const [plotLookupState, setPlotLookupState] = useState({
+    status: "idle", // idle | checking | available | unavailable | not_found | ambiguous
+    message: "",
+  });
   const [lookingUpCustomer, setLookingUpCustomer] = useState(false);
   const [lookingUpAssociate, setLookingUpAssociate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const plotLookupTimerRef = useRef(null);
+  const plotLookupSeqRef = useRef(0);
 
   // Success & Error feedback
   const [feedback, setFeedback] = useState(null);
@@ -92,6 +101,11 @@ export default function PlotBookingForm() {
     paymentMode: "Cash",
     paymentPlan: "Full Payment",
     noOfEmi: "0",
+    firstEmiDueDate: (() => {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 1);
+      return d.toISOString().slice(0, 10);
+    })(),
     debitToBankId: "",
     debitToBankName: "",
 
@@ -140,6 +154,169 @@ export default function PlotBookingForm() {
     loadInitialMasters();
   }, [loadInitialMasters]);
 
+  // Pre-select plot when navigated from Sales Availability Workspace ("Book this plot")
+  useEffect(() => {
+    const navState = location.state;
+    if (
+      !navState?.fromPlotOverview ||
+      !navState?.plotId ||
+      loadingMasters ||
+      prefillAppliedRef.current
+    ) {
+      return;
+    }
+
+    prefillAppliedRef.current = true;
+    let cancelled = false;
+
+    const applyPlotPrefill = async () => {
+      try {
+        // Fresh backend availability check (never trust stale navigation state alone)
+        const detailRes = await api.get(
+          `/plot-overview/plots/${encodeURIComponent(navState.plotId)}`
+        );
+        const live = detailRes.data?.data;
+        if (cancelled) return;
+
+        const liveStatus = String(
+          live?.bookingStatus || live?.plotStatus || ""
+        ).trim();
+        if (liveStatus.toLowerCase() !== "available") {
+          setFeedback({
+            type: "error",
+            message: `Plot ${
+              live?.plotNumber || navState.plotNumber || ""
+            } is no longer Available (current status: ${
+              liveStatus || "Unavailable"
+            }). Please select another plot.`,
+          });
+          return;
+        }
+
+        const rawSite = String(live?.projectName || navState.siteName || "").trim();
+        const matchedSite =
+          sites.find((s) => s.toLowerCase() === rawSite.toLowerCase()) || rawSite;
+        if (!matchedSite) return;
+
+        // Wait for cascading sectors/blocks and inventory for the selected site
+        const rawSector = String(live?.sectorName ?? navState.sectorName ?? "").trim();
+        const rawBlock = String(live?.blockName ?? navState.blockName ?? "").trim();
+
+        const [metaRes, invRes] = await Promise.all([
+          api.get(`/plots/filters-meta?site=${encodeURIComponent(matchedSite)}`),
+          api.get(
+            `/plots/inventory?site=${encodeURIComponent(matchedSite)}${
+              rawSector ? `&sector=${encodeURIComponent(rawSector)}` : ""
+            }${rawBlock ? `&block=${encodeURIComponent(rawBlock)}` : ""}`
+          ),
+        ]);
+        if (cancelled) return;
+
+        const nextSectors = metaRes.data?.filtersMeta?.sectors || [];
+        let nextBlocks = metaRes.data?.filtersMeta?.blocks || [];
+        const matchedSector =
+          nextSectors.find((s) => s.toLowerCase() === rawSector.toLowerCase()) ||
+          rawSector;
+
+        if (matchedSector) {
+          try {
+            const secMeta = await api.get(
+              `/plots/filters-meta?site=${encodeURIComponent(
+                matchedSite
+              )}&sector=${encodeURIComponent(matchedSector)}`
+            );
+            if (!cancelled && secMeta.data?.success) {
+              nextBlocks = secMeta.data.filtersMeta?.blocks || nextBlocks;
+            }
+          } catch {
+            // Keep site-level blocks if sector meta fails
+          }
+        }
+        if (cancelled) return;
+
+        const matchedBlock =
+          nextBlocks.find((b) => b.toLowerCase() === rawBlock.toLowerCase()) ||
+          rawBlock;
+
+        const invPlots = (invRes.data?.plots || []).filter(
+          (p) => p.status !== "Booked" && p.status !== "Registered"
+        );
+        const targetPlot = invPlots.find(
+          (p) => String(p._id || p.id) === String(navState.plotId)
+        );
+
+        setSectors(nextSectors);
+        setBlocks(nextBlocks);
+        setAvailablePlots(invPlots);
+
+        if (!targetPlot || String(targetPlot.status || "").toLowerCase() !== "available") {
+          setFeedback({
+            type: "error",
+            message: `Plot ${
+              live?.plotNumber || navState.plotNumber || ""
+            } is no longer Available in inventory. Please verify availability.`,
+          });
+          return;
+        }
+
+        const rate = Number(targetPlot.plotRate || targetPlot.ratePerSqFt || 0);
+        const area = Number(targetPlot.areaSqFt || 0);
+        const actualAmt = Number(
+          targetPlot.totalAmount || targetPlot.basicAmount || area * rate || 0
+        );
+        let dimensionStr = targetPlot.dimension || "";
+        if (!dimensionStr && targetPlot.facing) {
+          dimensionStr = `${targetPlot.facing} Facing`;
+        }
+        let totalSizeStr = targetPlot.totalPlotSize || targetPlot.plotSize || "";
+        if (!totalSizeStr && area > 0) {
+          totalSizeStr = `${area} ${targetPlot.unit || "Sq/Ft"}`;
+        }
+        const initialPlcMap = {};
+        if (Array.isArray(targetPlot.applicablePlcs)) {
+          targetPlot.applicablePlcs.forEach((p) => {
+            const plcIdStr = String(p.plcId || p._id || "");
+            if (plcIdStr) initialPlcMap[plcIdStr] = true;
+          });
+        }
+
+        setFormData((prev) => ({
+          ...prev,
+          selectedSite: matchedSite,
+          selectedSector: matchedSector,
+          selectedBlock: matchedBlock,
+          selectedPlotNumber: targetPlot.plotNumber,
+          selectedPlotDoc: targetPlot,
+          actualPlotAmount: actualAmt,
+          actualPlotRate: rate,
+          plotSize: totalSizeStr,
+          dimension: dimensionStr,
+          areaSqFt: area,
+          plotRate: rate,
+          selectedPlcs: initialPlcMap,
+        }));
+        setPlotLookupState({
+          status: "available",
+          message: `Plot ${targetPlot.plotNumber} is Available.`,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setFeedback({
+            type: "error",
+            message:
+              err.response?.data?.message ||
+              "Unable to verify plot availability from Sales Workspace.",
+          });
+        }
+      }
+    };
+
+    applyPlotPrefill();
+    return () => {
+      cancelled = true;
+    };
+  }, [location.state, loadingMasters, sites]);
+
   // Fetch available plots for current location selection
   const fetchPlotsForLocation = useCallback(async (site, sector, block) => {
     if (!site) {
@@ -170,6 +347,9 @@ export default function PlotBookingForm() {
   // 2. Cascading location changes
   const handleSiteChange = async (e) => {
     const siteVal = e.target.value;
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    plotLookupSeqRef.current += 1;
+    setPlotLookupState({ status: "idle", message: "" });
     setFormData((prev) => ({
       ...prev,
       selectedSite: siteVal,
@@ -207,6 +387,9 @@ export default function PlotBookingForm() {
 
   const handleSectorChange = async (e) => {
     const sectorVal = e.target.value;
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    plotLookupSeqRef.current += 1;
+    setPlotLookupState({ status: "idle", message: "" });
     setFormData((prev) => ({
       ...prev,
       selectedSector: sectorVal,
@@ -244,6 +427,9 @@ export default function PlotBookingForm() {
 
   const handleBlockChange = async (e) => {
     const blockVal = e.target.value;
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    plotLookupSeqRef.current += 1;
+    setPlotLookupState({ status: "idle", message: "" });
     setFormData((prev) => ({
       ...prev,
       selectedBlock: blockVal,
@@ -263,49 +449,38 @@ export default function PlotBookingForm() {
     fetchPlotsForLocation(formData.selectedSite, formData.selectedSector, blockVal);
   };
 
-  // 3. When Plot Number changes, populate Actual Specs (Size, Dimension, Rate, Amount) from DB
-  const handlePlotSelect = (plotNo) => {
-    if (!plotNo) {
-      setFormData((prev) => ({
-        ...prev,
-        selectedPlotNumber: "",
-        selectedPlotDoc: null,
-        actualPlotAmount: 0,
-        actualPlotRate: 0,
-        plotSize: "",
-        dimension: "",
-        areaSqFt: 0,
-        plotRate: 0,
-        selectedPlcs: {},
-      }));
-      return;
-    }
+  const clearPlotSpecs = useCallback((keepPlotNumber = true) => {
+    setFormData((prev) => ({
+      ...prev,
+      selectedPlotNumber: keepPlotNumber ? prev.selectedPlotNumber : "",
+      selectedPlotDoc: null,
+      actualPlotAmount: 0,
+      actualPlotRate: 0,
+      plotSize: "",
+      dimension: "",
+      areaSqFt: 0,
+      plotRate: 0,
+      selectedPlcs: {},
+    }));
+  }, []);
 
-    const plotDoc = availablePlots.find((p) => p.plotNumber === plotNo);
-    if (!plotDoc) {
-      setFormData((prev) => ({ ...prev, selectedPlotNumber: plotNo }));
-      return;
-    }
-
+  const applyVerifiedPlotSpecs = useCallback((plotDoc) => {
     const rate = Number(plotDoc.plotRate || plotDoc.ratePerSqFt || 0);
     const area = Number(plotDoc.areaSqFt || 0);
     const actualAmt = Number(
-      plotDoc.totalAmount || plotDoc.basicAmount || (area * rate) || 0
+      plotDoc.totalAmount || plotDoc.basicAmount || area * rate || 0
     );
 
-    // Dimension: accurately populated from DB
     let dimensionStr = plotDoc.dimension || "";
     if (!dimensionStr && plotDoc.facing) {
       dimensionStr = `${plotDoc.facing} Facing`;
     }
 
-    // Total Plot Size: totalPlotSize or plotSize from DB
     let totalSizeStr = plotDoc.totalPlotSize || plotDoc.plotSize || "";
     if (!totalSizeStr && area > 0) {
       totalSizeStr = `${area} ${plotDoc.unit || "Sq/Ft"}`;
     }
 
-    // Pre-populate any existing PLCs already configured on the plot
     const initialPlcMap = {};
     if (Array.isArray(plotDoc.applicablePlcs)) {
       plotDoc.applicablePlcs.forEach((p) => {
@@ -316,7 +491,7 @@ export default function PlotBookingForm() {
 
     setFormData((prev) => ({
       ...prev,
-      selectedPlotNumber: plotNo,
+      selectedPlotNumber: plotDoc.plotNumber,
       selectedPlotDoc: plotDoc,
       selectedSite: prev.selectedSite || plotDoc.siteName || "",
       selectedSector: prev.selectedSector || plotDoc.sectorName || "",
@@ -329,6 +504,153 @@ export default function PlotBookingForm() {
       plotRate: rate,
       selectedPlcs: initialPlcMap,
     }));
+  }, []);
+
+  // 3. Verify manually entered Plot Number against live database inventory
+  const verifyManualPlotNumber = useCallback(
+    async (rawPlotNo, overrides = {}) => {
+      const cleanNo = String(rawPlotNo ?? "").trim();
+      const targetSite =
+        overrides.site !== undefined ? overrides.site : formData.selectedSite;
+      const targetSector =
+        overrides.sector !== undefined ? overrides.sector : formData.selectedSector;
+      const targetBlock =
+        overrides.block !== undefined ? overrides.block : formData.selectedBlock;
+
+      if (!targetSite || !cleanNo) {
+        clearPlotSpecs(Boolean(cleanNo));
+        setPlotLookupState({ status: "idle", message: "" });
+        return null;
+      }
+
+      const reqId = ++plotLookupSeqRef.current;
+      setPlotLookupState({
+        status: "checking",
+        message: "Checking live plot availability...",
+      });
+
+      try {
+        let url = `/plots/inventory?site=${encodeURIComponent(
+          targetSite
+        )}&plotNumber=${encodeURIComponent(cleanNo)}`;
+        if (targetSector) url += `&sector=${encodeURIComponent(targetSector)}`;
+        if (targetBlock) url += `&block=${encodeURIComponent(targetBlock)}`;
+
+        const res = await api.get(url);
+        if (reqId !== plotLookupSeqRef.current) return null;
+
+        const plots = res.data?.plots || [];
+        const exactMatches = plots.filter(
+          (p) =>
+            String(p.plotNumber || "").trim().toLowerCase() ===
+            cleanNo.toLowerCase()
+        );
+
+        if (exactMatches.length === 0) {
+          clearPlotSpecs(true);
+          setPlotLookupState({
+            status: "not_found",
+            message: `Plot "${cleanNo.toUpperCase()}" was not found in selected location.`,
+          });
+          return null;
+        }
+
+        if (exactMatches.length > 1) {
+          clearPlotSpecs(true);
+          const missing =
+            !targetSector && !targetBlock
+              ? "Sector and Block"
+              : !targetSector
+              ? "Sector"
+              : !targetBlock
+              ? "Block"
+              : "exact Sector/Block";
+          setPlotLookupState({
+            status: "ambiguous",
+            message: `Multiple plots match "${cleanNo.toUpperCase()}" (${
+              exactMatches.length
+            } found). Please select ${missing}.`,
+          });
+          return null;
+        }
+
+        const matched = exactMatches[0];
+        if (String(matched.status || "").trim() !== "Available") {
+          clearPlotSpecs(true);
+          setPlotLookupState({
+            status: "unavailable",
+            message: `Plot ${matched.plotNumber} is currently "${
+              matched.status || "Unavailable"
+            }" and cannot be booked.`,
+          });
+          return null;
+        }
+
+        applyVerifiedPlotSpecs(matched);
+        setPlotLookupState({
+          status: "available",
+          message: `Plot ${matched.plotNumber} is Available.`,
+        });
+        return matched;
+      } catch (err) {
+        if (reqId !== plotLookupSeqRef.current) return null;
+        clearPlotSpecs(true);
+        setPlotLookupState({
+          status: "not_found",
+          message:
+            err.response?.data?.message || "Failed to verify plot availability.",
+        });
+        return null;
+      }
+    },
+    [
+      formData.selectedSite,
+      formData.selectedSector,
+      formData.selectedBlock,
+      clearPlotSpecs,
+      applyVerifiedPlotSpecs,
+    ]
+  );
+
+  const handlePlotNumberChange = (e) => {
+    const val = e.target.value;
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    plotLookupSeqRef.current += 1;
+
+    setFormData((prev) => ({
+      ...prev,
+      selectedPlotNumber: val,
+      selectedPlotDoc: null,
+      actualPlotAmount: 0,
+      actualPlotRate: 0,
+      plotSize: "",
+      dimension: "",
+      areaSqFt: 0,
+      plotRate: 0,
+      selectedPlcs: {},
+    }));
+
+    const clean = val.trim();
+    if (!formData.selectedSite || !clean) {
+      setPlotLookupState({ status: "idle", message: "" });
+      return;
+    }
+
+    setPlotLookupState({
+      status: "checking",
+      message: "Checking live plot availability...",
+    });
+
+    plotLookupTimerRef.current = setTimeout(() => {
+      verifyManualPlotNumber(val);
+    }, 350);
+  };
+
+  const handlePlotNumberImmediateVerify = () => {
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    if (formData.selectedSite && formData.selectedPlotNumber.trim()) {
+      verifyManualPlotNumber(formData.selectedPlotNumber);
+    }
   };
 
   // Customer ID Lookup from MongoDB
@@ -444,11 +766,54 @@ export default function PlotBookingForm() {
     const payAmountNum = Number(formData.payAmount) || 0;
     const bookingAmount = payAmountNum;
 
+    const remainingEmiAmount = Math.max(
+      0,
+      Math.round((netPlotAmount - bookingAmount) * 100) / 100
+    );
+    const emiCount =
+      formData.paymentPlan === "EMI / Installment"
+        ? Math.max(0, Math.floor(Number(formData.noOfEmi) || 0))
+        : 0;
+    const emiSchedulePreview = [];
+    let baseEmiAmount = 0;
+    if (emiCount > 0 && remainingEmiAmount > 0) {
+      baseEmiAmount = Math.floor(remainingEmiAmount / emiCount);
+      const startDate = formData.firstEmiDueDate
+        ? new Date(formData.firstEmiDueDate)
+        : (() => {
+            const d = new Date(formData.bookingDate || Date.now());
+            d.setMonth(d.getMonth() + 1);
+            return d;
+          })();
+      for (let i = 1; i <= emiCount; i += 1) {
+        const isLast = i === emiCount;
+        const amt = isLast
+          ? Math.round((remainingEmiAmount - baseEmiAmount * (emiCount - 1)) * 100) / 100
+          : baseEmiAmount;
+        const due = new Date(startDate);
+        const targetMonth = due.getMonth() + (i - 1);
+        const origDay = due.getDate();
+        due.setDate(1);
+        due.setMonth(targetMonth);
+        const maxDay = new Date(due.getFullYear(), due.getMonth() + 1, 0).getDate();
+        due.setDate(Math.min(origDay, maxDay));
+        emiSchedulePreview.push({
+          installmentNo: i,
+          dueDate: due.toISOString().slice(0, 10),
+          emiAmount: amt,
+          isAdjusted: isLast && amt !== baseEmiAmount,
+        });
+      }
+    }
+
     return {
       basicAmount: Math.round(basicAmount * 100) / 100,
       totalPlcCharge: Math.round(totalPlcCharge * 100) / 100,
       netPlotAmount: Math.round(netPlotAmount * 100) / 100,
       bookingAmount: Math.round(bookingAmount * 100) / 100,
+      remainingEmiAmount,
+      baseEmiAmount,
+      emiSchedulePreview,
       applicablePlcsList,
     };
   }, [
@@ -458,6 +823,10 @@ export default function PlotBookingForm() {
     formData.discount,
     formData.selectedPlcs,
     formData.payAmount,
+    formData.paymentPlan,
+    formData.noOfEmi,
+    formData.firstEmiDueDate,
+    formData.bookingDate,
     plcList,
   ]);
 
@@ -487,8 +856,30 @@ export default function PlotBookingForm() {
       return;
     }
 
-    if (!formData.selectedPlotNumber) {
-      setFeedback({ type: "error", message: "Please select a Plot Number." });
+    if (!formData.selectedPlotNumber || !formData.selectedPlotNumber.trim()) {
+      setFeedback({ type: "error", message: "Please enter a Plot Number." });
+      return;
+    }
+
+    if (plotLookupState.status === "checking") {
+      setFeedback({
+        type: "error",
+        message: "Please wait while live plot availability is being checked.",
+      });
+      return;
+    }
+
+    if (
+      plotLookupState.status === "unavailable" ||
+      plotLookupState.status === "not_found" ||
+      plotLookupState.status === "ambiguous"
+    ) {
+      setFeedback({
+        type: "error",
+        message:
+          plotLookupState.message ||
+          "Selected plot is not available for booking.",
+      });
       return;
     }
 
@@ -534,6 +925,24 @@ export default function PlotBookingForm() {
 
     setSubmitting(true);
     try {
+      // Fresh live inventory verification right before booking submission
+      const freshPlot = await verifyManualPlotNumber(formData.selectedPlotNumber);
+      if (
+        !freshPlot ||
+        String(freshPlot.status || "").trim() !== "Available" ||
+        !(freshPlot.id || freshPlot._id) ||
+        String(freshPlot.plotNumber || "").trim().toLowerCase() !==
+          formData.selectedPlotNumber.trim().toLowerCase()
+      ) {
+        setFeedback({
+          type: "error",
+          message:
+            "Plot availability could not be verified as Available. Please check the Plot Number and try again.",
+        });
+        setSubmitting(false);
+        return;
+      }
+
       const payAmountNum = Number(formData.payAmount) || 0;
 
       const payload = {
@@ -544,8 +953,8 @@ export default function PlotBookingForm() {
         siteName: formData.selectedSite,
         sectorName: formData.selectedSector,
         blockName: formData.selectedBlock,
-        plotNumber: formData.selectedPlotNumber,
-        plotId: formData.selectedPlotDoc?.id || formData.selectedPlotDoc?._id || null,
+        plotNumber: freshPlot.plotNumber,
+        plotId: freshPlot.id || freshPlot._id,
         actualPlotAmount: formData.actualPlotAmount,
         actualPlotRate: formData.actualPlotRate,
         plotRate: Number(formData.plotRate),
@@ -565,6 +974,13 @@ export default function PlotBookingForm() {
         paymentMode: formData.paymentMode,
         paymentPlan: formData.paymentPlan,
         noOfEmi: Number(formData.noOfEmi) || 0,
+        firstEmiDueDate:
+          formData.paymentPlan === "EMI / Installment"
+            ? formData.firstEmiDueDate || null
+            : null,
+        idempotencyKey: `BK-IDEM-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`,
         bankId: formData.debitToBankId || null,
         bankName: formData.debitToBankName || "",
         sendSms: Boolean(formData.sendSms),
@@ -592,6 +1008,9 @@ export default function PlotBookingForm() {
 
   // Reset form to book another plot
   const handleResetForm = () => {
+    if (plotLookupTimerRef.current) clearTimeout(plotLookupTimerRef.current);
+    plotLookupSeqRef.current += 1;
+    setPlotLookupState({ status: "idle", message: "" });
     setCreatedBooking(null);
     setFeedback(null);
     setFormData((prev) => ({
@@ -853,31 +1272,72 @@ export default function PlotBookingForm() {
                   </select>
                 </div>
 
-                {/* Plot Number */}
+                {/* Plot Number (Manual Text Input with Live Inventory Verification) */}
                 <div>
                   <label className="block text-[13px] font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                     <span>
                       Plot Number <span className="text-red-500">*</span>
                     </span>
-                    {loadingPlots && (
+                    {plotLookupState.status === "checking" && (
                       <span className="text-[11px] font-normal text-amber-700 flex items-center gap-1">
-                        <Loader2 size={12} className="animate-spin" /> Loading plots...
+                        <Loader2 size={12} className="animate-spin" /> Checking...
+                      </span>
+                    )}
+                    {plotLookupState.status === "available" && (
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        Available
+                      </span>
+                    )}
+                    {plotLookupState.status === "unavailable" && (
+                      <span className="text-[11px] font-semibold text-red-600">
+                        Unavailable
+                      </span>
+                    )}
+                    {(plotLookupState.status === "not_found" ||
+                      plotLookupState.status === "ambiguous") && (
+                      <span className="text-[11px] font-semibold text-red-600">
+                        {plotLookupState.status === "ambiguous" ? "Select Sector/Block" : "Not Found"}
                       </span>
                     )}
                   </label>
-                  <select
+                  <input
+                    type="text"
                     value={formData.selectedPlotNumber}
-                    onChange={(e) => handlePlotSelect(e.target.value)}
-                    disabled={!formData.selectedSite || loadingPlots}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-[8px] text-[14px] text-slate-800 font-semibold tracking-wide focus:outline-none focus:ring-2 focus:ring-[#b88a38]/30 focus:border-[#b88a38] disabled:bg-slate-50 disabled:text-slate-400 transition-all uppercase"
-                  >
-                    <option value="">ENTER PLOT NO</option>
-                    {availablePlots.map((p) => (
-                      <option key={p.id || p._id || p.plotNumber} value={p.plotNumber}>
-                        {p.plotNumber}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handlePlotNumberChange}
+                    onBlur={handlePlotNumberImmediateVerify}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handlePlotNumberImmediateVerify();
+                      }
+                    }}
+                    disabled={!formData.selectedSite}
+                    placeholder={
+                      formData.selectedSite ? "Enter Plot No (e.g. A-1)" : "Select Site first"
+                    }
+                    className={`w-full px-3.5 py-2.5 bg-white border rounded-[8px] text-[14px] text-slate-800 font-semibold tracking-wide focus:outline-none focus:ring-2 disabled:bg-slate-50 disabled:text-slate-400 transition-all uppercase ${
+                      plotLookupState.status === "available"
+                        ? "border-emerald-500 focus:ring-emerald-500/25 focus:border-emerald-600"
+                        : plotLookupState.status === "unavailable" ||
+                          plotLookupState.status === "not_found" ||
+                          plotLookupState.status === "ambiguous"
+                        ? "border-red-400 focus:ring-red-400/25 focus:border-red-500"
+                        : "border-slate-300 focus:ring-[#b88a38]/30 focus:border-[#b88a38]"
+                    }`}
+                  />
+                  {plotLookupState.message && (
+                    <p
+                      className={`mt-1 text-[11px] font-medium ${
+                        plotLookupState.status === "available"
+                          ? "text-emerald-700"
+                          : plotLookupState.status === "checking"
+                          ? "text-amber-700"
+                          : "text-red-600"
+                      }`}
+                    >
+                      {plotLookupState.message}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1278,6 +1738,127 @@ export default function PlotBookingForm() {
                   </select>
                 </div>
               </div>
+
+              {/* EMI Plan Configuration & Live Schedule Preview */}
+              {formData.paymentPlan === "EMI / Installment" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#5A0000]">
+                        EMI Plan Summary & Schedule Preview
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Monthly installments are calculated from Remaining EMI Amount (rounding adjusted on final installment).
+                      </p>
+                    </div>
+                    <div className="w-full sm:w-52">
+                      <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+                        First EMI Due Date <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={formData.firstEmiDueDate}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            firstEmiDueDate: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-[13px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#ef4444]/30 focus:border-[#ef4444]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] text-slate-500 block">Total Plot Cost</span>
+                      <span className="text-sm font-bold text-slate-900">
+                        ₹{calculations.netPlotAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] text-slate-500 block">Down Payment</span>
+                      <span className="text-sm font-bold text-emerald-700">
+                        ₹{calculations.bookingAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] text-slate-500 block">Remaining EMI Amt</span>
+                      <span className="text-sm font-bold text-[#5A0000]">
+                        ₹{calculations.remainingEmiAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] text-slate-500 block">No. of EMIs</span>
+                      <span className="text-sm font-bold text-slate-900">
+                        {Number(formData.noOfEmi) || 0} Months
+                      </span>
+                    </div>
+                    <div className="bg-white rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-[11px] text-slate-500 block">Monthly EMI</span>
+                      <span className="text-sm font-bold text-slate-900">
+                        ₹{calculations.baseEmiAmount.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </div>
+
+                  {calculations.emiSchedulePreview.length > 0 && (
+                    <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead className="bg-slate-100 sticky top-0 text-[11px] uppercase tracking-wider text-slate-600">
+                          <tr>
+                            <th className="px-3 py-2 font-bold">EMI No.</th>
+                            <th className="px-3 py-2 font-bold">Due Date</th>
+                            <th className="px-3 py-2 font-bold text-right">EMI Amount</th>
+                            <th className="px-3 py-2 font-bold text-center">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {calculations.emiSchedulePreview.map((item) => (
+                            <tr key={item.installmentNo} className="hover:bg-slate-50/70">
+                              <td className="px-3 py-2 font-semibold text-slate-800">
+                                EMI #{item.installmentNo}
+                              </td>
+                              <td className="px-3 py-2 text-slate-600">
+                                {item.dueDate}
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold text-slate-900">
+                                ₹{item.emiAmount.toLocaleString("en-IN")}
+                                {item.isAdjusted && (
+                                  <span className="ml-1.5 text-[10px] font-medium text-amber-700">
+                                    (Final Adj.)
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  Pending
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                          <tr>
+                            <td colSpan={2} className="px-3 py-2">
+                              Total EMI Schedule ({calculations.emiSchedulePreview.length} Installments)
+                            </td>
+                            <td className="px-3 py-2 text-right text-[#5A0000]">
+                              ₹
+                              {calculations.emiSchedulePreview
+                                .reduce((s, r) => s + r.emiAmount, 0)
+                                .toLocaleString("en-IN")}
+                            </td>
+                            <td className="px-3 py-2 text-center text-[10px] text-emerald-700">
+                              Reconciled
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

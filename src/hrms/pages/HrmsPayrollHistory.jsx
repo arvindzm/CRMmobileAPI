@@ -29,9 +29,9 @@ export default function HrmsPayrollHistory() {
   const loadMeta = useCallback(async () => {
     try {
       const [e, d, s] = await Promise.all([
-        hrmsApi.listEmployees({ limit: 100 }),
-        hrmsApi.listDepartments(),
-        hrmsApi.listSites(),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
+        hrmsApi.listDepartments().catch(() => ({ data: [] })),
+        hrmsApi.listSites().catch(() => ({ data: [] })),
       ]);
       setEmployees(e.data || []);
       setDepartments(d.data || []);

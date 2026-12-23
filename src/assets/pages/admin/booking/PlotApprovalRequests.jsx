@@ -44,6 +44,8 @@ export default function PlotApprovalRequests() {
   const [statusFilter, setStatusFilter] = useState("all"); // "Pending", "Approved", "ConvertedToBooking", "Expired", "Inquiry", "all"
   const [searchTerm, setSearchTerm] = useState("");
   const [pendingCount, setPendingCount] = useState(0);
+  const [nextPlotInquiries, setNextPlotInquiries] = useState([]);
+  const [nextPlotActionId, setNextPlotActionId] = useState("");
 
   // Review & Action Modal state
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -82,6 +84,14 @@ export default function PlotApprovalRequests() {
         setPendingCount(res.data.pendingCount || 0);
       } else {
         setRequests([]);
+      }
+      try {
+        const npiRes = await api.get("/bookings/next-plot-inquiries");
+        if (npiRes.data?.success) {
+          setNextPlotInquiries(npiRes.data.inquiries || []);
+        }
+      } catch {
+        // Non-blocking if non-admin permission
       }
     } catch (err) {
       console.error("Failed to fetch plot requests:", err);
@@ -255,6 +265,134 @@ export default function PlotApprovalRequests() {
           <span>Refresh Database</span>
         </button>
       </div>
+
+      {/* Customer Next Plot Inquiries (Forwarded by Original Associate) */}
+      {nextPlotInquiries.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-black text-slate-900">
+              Customer Next Plot Inquiries ({nextPlotInquiries.length})
+            </h2>
+            <span className="text-xs text-slate-500">
+              Route: Customer → Original Associate → Admin Approval → Verified Payment → Booking
+            </span>
+          </div>
+          <div className="space-y-2.5">
+            {nextPlotInquiries.map((inq) => (
+              <div
+                key={inq._id}
+                className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-slate-900">{inq.inquiryNo}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                      {inq.status}
+                    </span>
+                  </div>
+                  <div className="font-bold text-slate-800">
+                    Customer: {inq.customerName} ({inq.customerCode}) • Associate: {inq.assignedAssociateCode} • Original Booking: {inq.originalBookingNo || "—"}
+                  </div>
+                  <div className="text-slate-600">
+                    Plot: <strong>{inq.siteName} — {inq.plotNumber}</strong> • Min Booking Amount: <strong>₹ {Number(inq.minimumBookingAmount || 0).toLocaleString("en-IN")}</strong>
+                    {inq.holdExpiresAt && inq.status === "Awaiting Minimum Payment"
+                      ? ` • 42h Hold Expires: ${new Date(inq.holdExpiresAt).toLocaleString("en-IN")}`
+                      : ""}
+                    {inq.confirmedBookingNo ? ` • Confirmed Booking: ${inq.confirmedBookingNo}` : ""}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {["Inquiry Submitted", "Associate Review", "Sent to Admin"].includes(inq.status) && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={nextPlotActionId === inq._id}
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              `Approve ${inq.inquiryNo} for Plot ${inq.plotNumber} and place it On Hold for 42 hours?`
+                            )
+                          ) {
+                            return;
+                          }
+                          setNextPlotActionId(inq._id);
+                          try {
+                            const r = await api.put(`/bookings/next-plot-inquiries/${inq._id}/approve`, {});
+                            setFeedback({ type: "success", message: r.data?.message || "Approved." });
+                            fetchRequests();
+                          } catch (e) {
+                            setFeedback({ type: "error", message: e.response?.data?.message || "Failed to approve." });
+                          } finally {
+                            setNextPlotActionId("");
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                      >
+                        Approve Request
+                      </button>
+                      <button
+                        type="button"
+                        disabled={nextPlotActionId === inq._id}
+                        onClick={async () => {
+                          if (!window.confirm(`Reject ${inq.inquiryNo} for Plot ${inq.plotNumber}?`)) {
+                            return;
+                          }
+                          const reason = window.prompt("Rejection remarks (optional):", "Rejected by Admin");
+                          if (reason === null) return;
+                          setNextPlotActionId(inq._id);
+                          try {
+                            const r = await api.put(`/bookings/next-plot-inquiries/${inq._id}/reject`, {
+                              remarks: reason.trim() || "Rejected by Admin",
+                            });
+                            setFeedback({ type: "success", message: r.data?.message || "Rejected." });
+                            fetchRequests();
+                          } catch (e) {
+                            setFeedback({ type: "error", message: e.response?.data?.message || "Failed to reject." });
+                          } finally {
+                            setNextPlotActionId("");
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                      >
+                        Reject Request
+                      </button>
+                    </>
+                  )}
+                  {inq.status === "Awaiting Minimum Payment" && (
+                    <button
+                      type="button"
+                      disabled={nextPlotActionId === inq._id}
+                      onClick={async () => {
+                        const amtInput = window.prompt(
+                          `Enter verified minimum booking payment received (Required >= ₹ ${Number(inq.minimumBookingAmount || 0).toLocaleString("en-IN")}):`,
+                          String(inq.minimumBookingAmount || "")
+                        );
+                        if (!amtInput) return;
+                        setNextPlotActionId(inq._id);
+                        try {
+                          const r = await api.put(
+                            `/bookings/next-plot-inquiries/${inq._id}/confirm-booking`,
+                            { amount: Number(amtInput), paymentStatus: "Success", paymentMode: "Cash" }
+                          );
+                          setFeedback({ type: "success", message: r.data?.message || "Booking confirmed." });
+                          fetchRequests();
+                        } catch (e) {
+                          setFeedback({ type: "error", message: e.response?.data?.message || "Failed to confirm booking." });
+                        } finally {
+                          setNextPlotActionId("");
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#5A0000] hover:bg-[#430611] text-white font-bold cursor-pointer"
+                    >
+                      Verify Payment &amp; Confirm Booking
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filter Tabs & Search Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserCheck, Users, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
 import illustrationImg from '../assets/illustration.png';
+import adiShaktiLogo from '../assets/adi-shakti-logo.png';
 import api from '../services/api';
 
 const themes = [
@@ -95,7 +96,7 @@ export default function Login() {
 
       if (!displayMessage) {
         if (error.message === "Network Error" || error.code === "ERR_NETWORK") {
-          displayMessage = "Network Error: Server se connect nahi ho pa raha hai. Kripya check karein ki Backend server (port 5000) running hai.";
+          displayMessage = "Network Error: Server se connect nahi ho pa raha hai. Kripya check karein ki Backend server (port 5001) running hai.";
         } else {
           displayMessage = error.message || "Login failed. Please verify credentials.";
         }
@@ -133,6 +134,14 @@ export default function Login() {
               }} 
             />
             
+            <div className="flex justify-center mb-2">
+              <img
+                src={adiShaktiLogo}
+                alt="Adi Shakti"
+                className="w-16 h-16 object-contain rounded-xl bg-white/95 p-1.5 shadow-md"
+              />
+            </div>
+
             <h1 className="opacity login-title">
               {isAdminMode ? 'ADMIN LOGIN' : 'LOGIN'}
             </h1>

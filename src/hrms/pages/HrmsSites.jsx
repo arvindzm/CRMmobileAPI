@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Edit3, Trash2, Search, Eye, X } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   ConfirmDialog,
   EmptyState,
@@ -24,9 +25,9 @@ const emptyForm = {
 
 export default function HrmsSites() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canManage =
-    perms.includes("hrms_site_manage") || me?.hrmsRole === "hr_super_admin";
+  const canCreate = hasHrmsAction(me, "hrms_site_create", "hrms_site_manage");
+  const canEdit = hasHrmsAction(me, "hrms_site_edit", "hrms_site_manage");
+  const canDelete = hasHrmsAction(me, "hrms_site_delete", "hrms_site_manage");
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -129,7 +130,7 @@ export default function HrmsSites() {
               className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold"
             />
           </div>
-          {canManage && (
+          {canCreate && (
             <button
               type="button"
               onClick={openCreate}
@@ -174,11 +175,11 @@ export default function HrmsSites() {
                     <td className="py-2.5 px-3"><StatusBadge status={item.isActive ? "Active" : "Inactive"} /></td>
                     <td className="py-2.5 px-3 text-right space-x-1">
                       <button type="button" onClick={() => setDetailSite(item)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="Details"><Eye size={13} /></button>
-                      {canManage && (
-                        <>
-                          <button type="button" onClick={() => openEdit(item)} className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"><Edit3 size={13} /></button>
-                          <button type="button" onClick={() => setConfirmDelete(item)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer"><Trash2 size={13} /></button>
-                        </>
+                      {canEdit && (
+                        <button type="button" onClick={() => openEdit(item)} className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"><Edit3 size={13} /></button>
+                      )}
+                      {canDelete && (
+                        <button type="button" onClick={() => setConfirmDelete(item)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer"><Trash2 size={13} /></button>
                       )}
                     </td>
                   </tr>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import adiShaktiLogo from "../../adi-shakti-logo.png";
 import {
   Gauge,
   Package,
@@ -8,6 +9,7 @@ import {
   Handshake,
   UsersRound,
   MapPin,
+  Map as MapIcon,
   Receipt,
   FileText,
   ChevronDown,
@@ -27,7 +29,6 @@ import {
   PanelLeftOpen,
   BriefcaseBusiness,
   BookOpenText,
-  Wheat,
   HandCoins,
   ClipboardList,
   UserRoundCog,
@@ -46,6 +47,7 @@ const masterSubmenus = [
   { title: "Plot Size Master", path: "/admin/master/plot-size", icon: Maximize2 },
   { title: "PLC Master", path: "/admin/master/plc", icon: Layers },
   { title: "Plot Master", path: "/admin/master/plot", icon: FolderKanban },
+  { title: "Plot Detail", path: "/admin/master/plot-detail", icon: MapIcon },
   { title: "Add Bank", path: "/admin/master/bank", icon: Landmark },
   { title: "Set Charges", path: "/admin/master/set-charges", icon: Percent },
 ];
@@ -132,6 +134,8 @@ const hrSubmenus = [
   { title: "Overtime", path: "/admin/hrms/overtime" },
   { title: "Salary Structures", path: "/admin/hrms/salary-structures" },
   { title: "Monthly Payroll", path: "/admin/hrms/payroll" },
+  { title: "Employee Advances", path: "/admin/hrms/advances" },
+  { title: "Employee Bonus", path: "/admin/hrms/bonuses" },
   { title: "Payslips", path: "/admin/hrms/payslips" },
   { title: "Payroll History", path: "/admin/hrms/payroll-history" },
 ];
@@ -234,10 +238,11 @@ export default function AdminSidebar({
       >
         {/* Brand Header - Compact Height */}
         <div className="sidebar-brand h-[60px] flex items-center gap-[10px] px-[6px] border-b border-slate-100 shrink-0">
-          <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 via-orange-500 to-rose-700 flex items-center justify-center shadow-xs text-white font-black text-xs shrink-0">
-            <span className="tracking-tighter">Ādi</span>
-            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-400 border-2 border-white" />
-          </div>
+          <img
+            src={adiShaktiLogo}
+            alt="Adi Shakti"
+            className="w-9 h-9 object-contain rounded-lg bg-white p-0.5 border border-slate-100 shadow-xs shrink-0"
+          />
           {!sidebarCollapsed && (
             <div className="min-w-0">
               <span className="brand-title block truncate font-extrabold text-slate-900 leading-tight text-[15px]">
@@ -795,50 +800,6 @@ export default function AdminSidebar({
                 <>
                   <BookOpenText size={18} className="shrink-0" />
                   {!sidebarCollapsed && <span className="truncate">Ledger</span>}
-                  {isActive && <span className="absolute left-[-8px] w-[3px] h-[22px] rounded-r-[3px] bg-[#5A0000]" />}
-                </>
-              )}
-            </NavLink>
-          </div>
-
-          {/* 12. Kisan Management */}
-          <div className="nav-group w-full">
-            <NavLink
-              to="/admin/kisan-management"
-              onClick={closeMobile}
-              title={sidebarCollapsed ? "Kisan Management" : undefined}
-              className={({ isActive }) =>
-                `w-full text-slate-600 flex items-center gap-[11px] rounded-[8px] font-medium transition-all relative ${
-                  isActive ? "active bg-[#5A0000] text-white font-bold shadow-md shadow-[#5A0000]/25" : "hover:text-white hover:bg-[#5A0000]"
-                } ${sidebarCollapsed ? "justify-center px-0" : ""}`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Wheat size={18} className="shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">Kisan Management</span>}
-                  {isActive && <span className="absolute left-[-8px] w-[3px] h-[22px] rounded-r-[3px] bg-[#5A0000]" />}
-                </>
-              )}
-            </NavLink>
-          </div>
-
-          {/* 13. Investors */}
-          <div className="nav-group w-full">
-            <NavLink
-              to="/admin/investors"
-              onClick={closeMobile}
-              title={sidebarCollapsed ? "Investors" : undefined}
-              className={({ isActive }) =>
-                `w-full text-slate-600 flex items-center gap-[11px] rounded-[8px] font-medium transition-all relative ${
-                  isActive ? "active bg-[#5A0000] text-white font-bold shadow-md shadow-[#5A0000]/25" : "hover:text-white hover:bg-[#5A0000]"
-                } ${sidebarCollapsed ? "justify-center px-0" : ""}`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <HandCoins size={18} className="shrink-0" />
-                  {!sidebarCollapsed && <span className="truncate">Investors</span>}
                   {isActive && <span className="absolute left-[-8px] w-[3px] h-[22px] rounded-r-[3px] bg-[#5A0000]" />}
                 </>
               )}

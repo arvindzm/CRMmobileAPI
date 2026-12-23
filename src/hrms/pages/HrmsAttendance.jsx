@@ -1,9 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { LogIn, LogOut, Check, X as XIcon, Loader2, MapPin, FileEdit, CalendarDays, Eye, Camera } from "lucide-react";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import hrmsApi from "../services/hrmsApi";
 import AttendanceCalendarGrid from "../components/AttendanceCalendarGrid";
 
 export default function HrmsAttendance() {
+  const { me } = useOutletContext() || {};
+  const canCreate = hasHrmsAction(me, "hrms_attendance_create", "hrms_attendance_manage");
+  const canEdit = hasHrmsAction(me, "hrms_attendance_edit", "hrms_attendance_manage");
+  const canApprove = hasHrmsAction(me, "hrms_attendance_approve");
   const [tab, setTab] = useState("daily");
   const [records, setRecords] = useState([]);
   const [monthly, setMonthly] = useState([]);
@@ -54,7 +60,7 @@ export default function HrmsAttendance() {
   const loadMeta = useCallback(async () => {
     try {
       const [eRes, sRes] = await Promise.all([
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
         hrmsApi.listSites({ activeOnly: "true" }),
       ]);
       setEmployees(eRes.data || []);
@@ -250,27 +256,33 @@ export default function HrmsAttendance() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPunchModal({ open: true, mode: "in" })}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-          >
-            <LogIn size={13} /> Check-In
-          </button>
-          <button
-            type="button"
-            onClick={() => setPunchModal({ open: true, mode: "out" })}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
-          >
-            <LogOut size={13} /> Check-Out
-          </button>
-          <button
-            type="button"
-            onClick={() => setRegModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
-          >
-            <FileEdit size={13} /> Regularize
-          </button>
+          {canCreate && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPunchModal({ open: true, mode: "in" })}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+              >
+                <LogIn size={13} /> Check-In
+              </button>
+              <button
+                type="button"
+                onClick={() => setPunchModal({ open: true, mode: "out" })}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
+              >
+                <LogOut size={13} /> Check-Out
+              </button>
+            </>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setRegModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              <FileEdit size={13} /> Regularize
+            </button>
+          )}
         </div>
       </div>
 
@@ -400,15 +412,17 @@ export default function HrmsAttendance() {
                     {r.regularization?.status === "Pending" ? (
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-bold text-amber-700">Pending</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReviewModal({ open: true, record: r, remarks: "", submitting: false })
-                          }
-                          className="px-2 py-1 rounded-lg bg-[#5A0000] text-white text-[10px] font-bold cursor-pointer hover:bg-[#420000]"
-                        >
-                          Review
-                        </button>
+                        {canApprove && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReviewModal({ open: true, record: r, remarks: "", submitting: false })
+                            }
+                            className="px-2 py-1 rounded-lg bg-[#5A0000] text-white text-[10px] font-bold cursor-pointer hover:bg-[#420000]"
+                          >
+                            Review
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-600">

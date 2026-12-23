@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
+import adiShaktiLogo from "../../../adi-shakti-logo.png";
 import api from "../../../../services/api";
 
 function fmtMoney(val) {
@@ -115,7 +116,7 @@ export default function PrintReceipt() {
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState(null);
   const [companyInfo, setCompanyInfo] = useState({
-    companyName: "AucTech RealEstate Pvt. Ltd.",
+    companyName: "Adi Shakti",
     companyAddress: "",
   });
 
@@ -147,8 +148,9 @@ export default function PrintReceipt() {
     try {
       const res = await api.get("/plot-registries/template");
       if (res.data?.template) {
+        const rawName = String(res.data.template.companyName || "").trim();
         setCompanyInfo({
-          companyName: res.data.template.companyName || "AucTech RealEstate Pvt. Ltd.",
+          companyName: !rawName || /auctech/i.test(rawName) ? "Adi Shakti" : rawName,
           companyAddress: res.data.template.companyAddress || "",
         });
       }
@@ -996,13 +998,11 @@ export default function PrintReceipt() {
               {/* Company Header */}
               <div className="border-b-2 border-[#701a28] pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-lg bg-[#701a28] border-2 border-[#c59a3f] text-white flex items-center justify-center font-serif font-extrabold text-lg">
-                    {(companyInfo.companyName || "AT")
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((w) => w[0]?.toUpperCase())
-                      .join("") || "AT"}
-                  </div>
+                  <img
+                    src={adiShaktiLogo}
+                    alt={companyInfo.companyName}
+                    className="h-16 w-auto max-w-[140px] object-contain bg-white shrink-0"
+                  />
                   <div>
                     <h2 className="text-lg font-extrabold text-[#701a28]">
                       {companyInfo.companyName}

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   ConfirmDialog,
   EmptyState,
@@ -37,11 +38,11 @@ const emptyForm = {
 
 export default function HrmsEmployees() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canManage =
-    perms.includes("hrms_employee_manage") || me?.hrmsRole === "hr_super_admin";
+  const canCreate = hasHrmsAction(me, "hrms_employee_create", "hrms_employee_manage");
+  const canEdit = hasHrmsAction(me, "hrms_employee_edit", "hrms_employee_manage");
+  const canDelete = hasHrmsAction(me, "hrms_employee_delete", "hrms_employee_manage");
   const canUpload =
-    perms.includes("hrms_file_upload") || canManage;
+    hasHrmsAction(me, "hrms_file_upload") || canCreate || canEdit;
 
   const [items, setItems] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -285,7 +286,7 @@ export default function HrmsEmployees() {
     <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-black text-slate-900">Employee Master</h2>
-        {canManage && (
+        {canCreate && (
           <button
             type="button"
             onClick={openCreate}
@@ -401,11 +402,11 @@ export default function HrmsEmployees() {
                   <td className="py-2.5 px-3"><StatusBadge status={emp.status} /></td>
                   <td className="py-2.5 px-3 text-right space-x-1">
                     <button type="button" onClick={() => openProfile(emp)} className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer" title="View Profile"><Eye size={13} /></button>
-                    {canManage && (
-                      <>
-                        <button type="button" onClick={() => openEdit(emp)} className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer" title="Edit"><Edit3 size={13} /></button>
-                        <button type="button" onClick={() => setConfirmDelete(emp)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Delete"><Trash2 size={13} /></button>
-                      </>
+                    {canEdit && (
+                      <button type="button" onClick={() => openEdit(emp)} className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer" title="Edit"><Edit3 size={13} /></button>
+                    )}
+                    {canDelete && (
+                      <button type="button" onClick={() => setConfirmDelete(emp)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Delete"><Trash2 size={13} /></button>
                     )}
                   </td>
                 </tr>

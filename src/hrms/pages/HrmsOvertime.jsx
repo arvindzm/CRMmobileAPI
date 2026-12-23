@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Check, X as XIcon, TimerReset, Clock, CheckCircle2 } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   EmptyState,
   FeedbackBanner,
@@ -12,9 +13,8 @@ import {
 
 export default function HrmsOvertime() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canApprove = perms.includes("hrms_overtime_approve") || me?.hrmsRole === "hr_super_admin";
-  const canManage = perms.includes("hrms_overtime_manage") || canApprove;
+  const canApprove = hasHrmsAction(me, "hrms_overtime_approve");
+  const canCreate = hasHrmsAction(me, "hrms_overtime_create", "hrms_overtime_manage");
 
   const [tab, setTab] = useState("requests");
   const [requests, setRequests] = useState([]);
@@ -35,7 +35,7 @@ export default function HrmsOvertime() {
       const [rRes, sRes, eRes] = await Promise.all([
         hrmsApi.listOvertime(filters),
         hrmsApi.getOvertimeSummary(filters),
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
       ]);
       setRequests(rRes.data || []);
       setSummary(sRes.data || []);
@@ -112,7 +112,7 @@ export default function HrmsOvertime() {
             </button>
           </div>
 
-          {canManage && (
+          {canCreate && (
             <button type="button" onClick={() => setModalOpen(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer">
               <Plus size={14} /> Apply Overtime
             </button>

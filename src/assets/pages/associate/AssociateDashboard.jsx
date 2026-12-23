@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import adiShaktiLogo from "../../adi-shakti-logo.png";
 import {
   Gauge,
   User,
@@ -75,6 +76,10 @@ export default function AssociateDashboard() {
   const [businessBookings, setBusinessBookings] = useState([]);
   const [downlineSearch, setDownlineSearch] = useState("");
   const [selectedAssociateCustomers, setSelectedAssociateCustomers] = useState(null);
+  const [nextPlotInquiries, setNextPlotInquiries] = useState([]);
+  const [nextPlotLoading, setNextPlotLoading] = useState(false);
+  const [forwardingInquiryId, setForwardingInquiryId] = useState("");
+  const [nextPlotFeedback, setNextPlotFeedback] = useState(null);
 
   const [profileForm, setProfileForm] = useState({
     firstName: storedUser.firstName || (storedUser.name ? storedUser.name.split(" ")[0] : ""),
@@ -137,6 +142,9 @@ export default function AssociateDashboard() {
   const [notifications, setNotifications] = useState([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState("");
+  const notifDropdownRef = useRef(null);
   const [recentAdvances, setRecentAdvances] = useState([]);
   const [myPerformance, setMyPerformance] = useState(null);
 
@@ -199,6 +207,7 @@ export default function AssociateDashboard() {
         { id: "biz-bookings", title: "Booking List" },
         { id: "biz-report", title: "Business Report" },
         { id: "biz-plots", title: "Plot Availability" },
+        { id: "biz-next-plot-inquiries", title: "Next Plot Inquiries" },
       ],
     },
     {
@@ -464,6 +473,34 @@ export default function AssociateDashboard() {
     }
   };
 
+  const fetchMyNotifications = async () => {
+    try {
+      setNotifLoading(true);
+      setNotifError("");
+      const res = await api.get("/associates/me/notifications");
+      if (res.data?.success) {
+        setNotifications(Array.isArray(res.data.notifications) ? res.data.notifications : []);
+        setUnreadNotificationCount(Number(res.data.unreadCount || 0));
+      } else {
+        setNotifError(res.data?.message || "Unable to load notifications.");
+      }
+    } catch (err) {
+      setNotifError(err.response?.data?.message || "Unable to load notifications.");
+    } finally {
+      setNotifLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
   const handlePasswordChange = async (e) => {
     e.preventDefault();
     setPasswordFeedback({ type: "", message: "" });
@@ -492,9 +529,11 @@ export default function AssociateDashboard() {
       {/* Mobile Header Bar */}
       <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-rose-600 flex items-center justify-center shadow-xs text-white font-bold text-xs">
-            ĀS
-          </div>
+          <img
+            src={adiShaktiLogo}
+            alt="Adi Shakti"
+            className="w-8 h-8 object-contain rounded-lg bg-white p-0.5 border border-slate-100 shadow-xs shrink-0"
+          />
           <div>
             <h2 className="text-base font-black text-slate-900 leading-tight">
               Ādi Shakti
@@ -524,10 +563,11 @@ export default function AssociateDashboard() {
           {/* Top Logo & Branding */}
           <div>
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center gap-3">
-              <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-amber-500 via-orange-500 to-rose-700 flex items-center justify-center shadow-xs text-white font-black text-sm shrink-0">
-                <span className="tracking-tighter">Ādi</span>
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-white" />
-              </div>
+              <img
+                src={adiShaktiLogo}
+                alt="Adi Shakti"
+                className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-slate-100 shadow-xs shrink-0"
+              />
               <div className="min-w-0">
                 <h1 className="text-base font-extrabold text-[#1e293b] tracking-tight leading-tight">
                   Ādi Shakti
@@ -708,11 +748,17 @@ export default function AssociateDashboard() {
               </div>
               <div className="flex items-center gap-2.5">
                 {/* Notification Bell Dropdown */}
-                <div className="relative">
+                <div className="relative z-[70]" ref={notifDropdownRef}>
                   <button
                     type="button"
-                    onClick={() => setNotifOpen((prev) => !prev)}
-                    className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-all cursor-pointer"
+                    onClick={() => {
+                      const nextState = !notifOpen;
+                      setNotifOpen(nextState);
+                      if (nextState) {
+                        fetchMyNotifications();
+                      }
+                    }}
+                    className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-[#580816]/30 text-[#580816] shadow-2xs transition-all cursor-pointer"
                     title="Notifications"
                     aria-label="Notifications"
                   >
@@ -725,13 +771,13 @@ export default function AssociateDashboard() {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 overflow-hidden">
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl z-[70] overflow-hidden">
                       <div className="px-4 py-3 bg-[#580816] text-white flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <Bell className="w-4 h-4" />
-                          <span className="text-sm font-bold">Notifications</span>
+                          <Bell className="w-4 h-4 text-white" />
+                          <span className="text-sm font-bold text-white">Notifications</span>
                           {unreadNotificationCount > 0 && (
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white">
                               {unreadNotificationCount} New
                             </span>
                           )}
@@ -748,8 +794,16 @@ export default function AssociateDashboard() {
                         )}
                       </div>
 
-                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                        {notifications.length === 0 ? (
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 bg-white text-slate-900">
+                        {notifLoading ? (
+                          <div className="p-6 text-center text-xs text-slate-600 font-medium">
+                            Loading notifications...
+                          </div>
+                        ) : notifError ? (
+                          <div className="p-4 text-center text-xs text-rose-700 bg-rose-50 font-semibold">
+                            {notifError}
+                          </div>
+                        ) : notifications.length === 0 ? (
                           <div className="p-6 text-center text-xs text-slate-500">
                             No notifications yet.
                           </div>
@@ -757,27 +811,46 @@ export default function AssociateDashboard() {
                           notifications.map((notif) => (
                             <div
                               key={notif._id}
-                              onClick={() => {
+                              onClick={async () => {
                                 if (!notif.isRead) handleMarkNotificationRead(notif._id);
+                                if (notif.type === "NEXT_PLOT_INQUIRY") {
+                                  setActiveTab("biz-next-plot-inquiries");
+                                  setNotifOpen(false);
+                                  setNextPlotLoading(true);
+                                  try {
+                                    const res = await api.get("/associates/me/next-plot-inquiries");
+                                    setNextPlotInquiries(res.data?.inquiries || []);
+                                  } catch {
+                                    // non-blocking
+                                  } finally {
+                                    setNextPlotLoading(false);
+                                  }
+                                }
                               }}
                               className={`p-3.5 text-left transition-colors cursor-pointer ${
                                 notif.isRead
                                   ? "bg-white hover:bg-slate-50"
-                                  : "bg-amber-50/70 hover:bg-amber-50"
+                                  : "bg-amber-50/80 hover:bg-amber-100/70"
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <p className="text-xs font-bold text-slate-900">
                                   {notif.title}
                                 </p>
-                                {!notif.isRead && (
-                                  <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0 mt-1" />
-                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                    notif.isRead
+                                      ? "bg-slate-100 text-slate-600"
+                                      : "bg-rose-100 text-rose-700"
+                                  }`}
+                                >
+                                  {notif.isRead ? "Read" : "Unread"}
+                                </span>
                               </div>
-                              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                              <p className="text-xs text-slate-700 mt-1 leading-relaxed">
                                 {notif.message}
                               </p>
-                              <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-400">
+                              <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
                                 <span>
                                   {notif.createdAt
                                     ? formatDateTime(notif.createdAt)
@@ -1148,9 +1221,11 @@ export default function AssociateDashboard() {
                     <h3 className="text-base font-extrabold text-slate-900">
                       Performance Targets, Ranking & Awards
                     </h3>
-                    {myPerformance.monthly?.rank && (
+                    {myPerformance.monthly && (
                       <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold">
-                        Current Rank: #{myPerformance.monthly.rank} ({myPerformance.monthly.associateType})
+                        {myPerformance.monthly.rank != null
+                          ? `Current Rank: #${myPerformance.monthly.rank} (${myPerformance.monthly.associateType})`
+                          : `Rank: Unranked (${myPerformance.monthly.associateType})`}
                       </span>
                     )}
                   </div>
@@ -1183,9 +1258,26 @@ export default function AssociateDashboard() {
                                 style={{ width: `${Math.min(100, item.achievementPercentage || 0)}%` }}
                               />
                             </div>
-                            <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                               <span>Status: <strong>{item.targetStatus}</strong></span>
-                              <span>Promotion: <strong>{item.promotionStatus}</strong></span>
+                              <span>
+                                Promotion:{" "}
+                                <strong
+                                  className={
+                                    item.promotionRequestStatus === "Pending"
+                                      ? "text-amber-700"
+                                      : item.promotionRequestStatus === "Approved"
+                                      ? "text-emerald-700"
+                                      : item.promotionRequestStatus === "Rejected"
+                                      ? "text-rose-700"
+                                      : ""
+                                  }
+                                >
+                                  {item.promotionRequestStatus === "Pending"
+                                    ? "Pending Admin Approval"
+                                    : item.promotionRequestStatus || item.promotionStatus}
+                                </strong>
+                              </span>
                             </div>
                           </>
                         ) : (
@@ -1197,7 +1289,7 @@ export default function AssociateDashboard() {
                     ))}
                   </div>
 
-                  {((myPerformance.awards || []).length > 0 || (myPerformance.promotions || []).length > 0) && (
+                  {((myPerformance.awards || []).length > 0 || (myPerformance.promotions || []).length > 0 || (myPerformance.promotionRequests || []).length > 0) && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                       <div>
                         <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">
@@ -1989,6 +2081,97 @@ export default function AssociateDashboard() {
 
                 {/* 7b. Plot Availability */}
                 {activeTab === "biz-plots" && <AssociatePlotAvailability />}
+
+                {/* 7b2. Customer Next Plot Inquiries (Original Associate Review) */}
+                {activeTab === "biz-next-plot-inquiries" && (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div>
+                        <h2 className="text-lg font-extrabold text-slate-900">
+                          Assigned Customer Next Plot Requests
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Read-only notification view of your assigned customers&apos; next-plot requests. Only Admin can approve or reject requests.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setNextPlotLoading(true);
+                          setNextPlotFeedback(null);
+                          try {
+                            const res = await api.get("/associates/me/next-plot-inquiries");
+                            setNextPlotInquiries(res.data?.inquiries || []);
+                          } catch (err) {
+                            setNextPlotFeedback({
+                              type: "error",
+                              message: err.response?.data?.message || "Failed to load inquiries.",
+                            });
+                          } finally {
+                            setNextPlotLoading(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${nextPlotLoading ? "animate-spin" : ""}`} />
+                        <span>Load / Refresh</span>
+                      </button>
+                    </div>
+
+                    {nextPlotFeedback && (
+                      <div
+                        className={`p-3 rounded-xl text-xs font-semibold ${
+                          nextPlotFeedback.type === "success"
+                            ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border border-rose-200"
+                        }`}
+                      >
+                        {nextPlotFeedback.message}
+                      </div>
+                    )}
+
+                    {nextPlotInquiries.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-8 text-center">
+                        No customer next-plot inquiries loaded. Click &ldquo;Load / Refresh&rdquo; to check assigned requests.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {nextPlotInquiries.map((inq) => (
+                          <div
+                            key={inq._id}
+                            className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-slate-900">{inq.inquiryNo}</span>
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                  {inq.status}
+                                </span>
+                              </div>
+                              <div className="font-bold text-slate-800">
+                                Customer: {inq.customerName} ({inq.customerCode}) • Original Booking: {inq.originalBookingNo || "—"}
+                              </div>
+                              <div className="text-slate-600">
+                                Requested Plot: <strong>{inq.siteName}</strong> — Plot <strong>{inq.plotNumber}</strong>{" "}
+                                ({inq.areaSqFt || 0} {inq.unit || "Sq/Ft"}, Price: ₹ {Number(inq.totalAmount || 0).toLocaleString("en-IN")})
+                              </div>
+                              <div className="text-slate-500">
+                                Min Booking Amount: ₹ {Number(inq.minimumBookingAmount || 0).toLocaleString("en-IN")}
+                                {inq.confirmedBookingNo ? ` • Confirmed Booking: ${inq.confirmedBookingNo}` : ""}
+                              </div>
+                            </div>
+
+                            <div>
+                              <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                Read-Only • {inq.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 7c. Business Report */}
                 {activeTab === "biz-report" && (

@@ -27,6 +27,7 @@ import PlotSizeList from "./assets/pages/admin/master/PlotSizeList.jsx";
 import PlcMaster from "./assets/pages/admin/master/PlcMaster.jsx";
 import PlcList from "./assets/pages/admin/master/PlcList.jsx";
 import PlotMaster from "./assets/pages/admin/master/PlotMaster.jsx";
+import PlotDetail from "./assets/pages/admin/master/PlotDetail.jsx";
 import PlotList from "./assets/pages/admin/master/PlotList.jsx";
 import AddBank from "./assets/pages/admin/master/AddBank.jsx";
 import BankList from "./assets/pages/admin/master/BankList.jsx";
@@ -70,6 +71,7 @@ import PlotRegistry from "./assets/pages/admin/plot/PlotRegistry.jsx";
 import PlotRegistryList from "./assets/pages/admin/plot/PlotRegistryList.jsx";
 import PrintReceipt from "./assets/pages/admin/plot/PrintReceipt.jsx";
 import PlotStatus from "./assets/pages/admin/plot/PlotStatus.jsx";
+import AllProjectsPlotOverview from "./assets/pages/admin/plot/AllProjectsPlotOverview.jsx";
 
 // Accounts Sub-module Pages
 import ApprovePayment from "./assets/pages/admin/accounts/ApprovePayment.jsx";
@@ -84,6 +86,7 @@ import BalanceSheet from "./assets/pages/admin/accounts/BalanceSheet.jsx";
 
 // Reports Module
 import ReportsPage from "./assets/pages/admin/reports/ReportsPage.jsx";
+import Ledger from "./assets/pages/admin/Ledger.jsx";
 
 const OFFICE_REPORT_PERMISSIONS = {
   "payout-report": "report_payout_view",
@@ -127,6 +130,8 @@ import HrmsOvertime from "./hrms/pages/HrmsOvertime.jsx";
 import HrmsDocuments from "./hrms/pages/HrmsDocuments.jsx";
 import HrmsSalaryStructures from "./hrms/pages/HrmsSalaryStructures.jsx";
 import HrmsPayroll from "./hrms/pages/HrmsPayroll.jsx";
+import HrmsEmployeeAdvances from "./hrms/pages/HrmsEmployeeAdvances.jsx";
+import HrmsEmployeeBonuses from "./hrms/pages/HrmsEmployeeBonuses.jsx";
 import HrmsPayslips from "./hrms/pages/HrmsPayslips.jsx";
 import HrmsPayrollHistory from "./hrms/pages/HrmsPayrollHistory.jsx";
 import HrmsReports from "./hrms/pages/HrmsReports.jsx";
@@ -171,6 +176,226 @@ export default function App() {
           <Route path="attendance" element={<EmployeeAttendance />} />
           <Route path="leaves" element={<EmployeeLeaves />} />
           <Route path="payslips" element={<HrmsPayslips selfService />} />
+
+          {/* Dynamic HR Management Submodules (Guarded by Admin-assigned permissions) */}
+          <Route path="hrms" element={<HrmsLayout />}>
+            <Route
+              index
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_overview_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="HR Overview"
+                >
+                  <HrmsOverview />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="employees"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_employee_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Employees"
+                >
+                  <HrmsEmployees />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="departments"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_department_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Departments"
+                >
+                  <HrmsDepartments />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="sites"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_site_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Sites"
+                >
+                  <HrmsSites />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="shifts"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_shift_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Shifts"
+                >
+                  <HrmsShifts />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="attendance"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_attendance_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Attendance"
+                >
+                  <HrmsAttendance />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="leaves"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_leave_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Leaves"
+                >
+                  <HrmsLeaves />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="holidays"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_holiday_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Holidays"
+                >
+                  <HrmsHolidays />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="overtime"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_overtime_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Overtime"
+                >
+                  <HrmsOvertime />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="salary-structures"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_salary_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Salary Structures"
+                >
+                  <HrmsSalaryStructures />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="advances"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_advance_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Employee Advances"
+                >
+                  <HrmsEmployeeAdvances />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="bonuses"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_bonus_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Employee Bonus"
+                >
+                  <HrmsEmployeeBonuses />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="payroll"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_payroll_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Payroll"
+                >
+                  <HrmsPayroll />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="payslips"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_payslip_admin_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Payslips"
+                >
+                  <HrmsPayslips />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="payroll-history"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_payroll_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Payroll History"
+                >
+                  <HrmsPayrollHistory />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="reports"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_report_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Reports"
+                >
+                  <HrmsReports />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="documents"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_file_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Documents"
+                >
+                  <HrmsDocuments />
+                </OfficePermissionGuard>
+              }
+            />
+            <Route
+              path="audit-logs"
+              element={
+                <OfficePermissionGuard
+                  requiredPermission="hrms_audit_view"
+                  altPermission="hrms_full_access"
+                  moduleTitle="Audit Logs"
+                >
+                  <HrmsAuditLogs />
+                </OfficePermissionGuard>
+              }
+            />
+          </Route>
 
           {/* Master Submodules (Guarded by Admin-assigned permissions) */}
           <Route
@@ -593,6 +818,7 @@ export default function App() {
 
       {/* Protected Admin Routes (Only Primary System Administrator) */}
       <Route element={<ProtectedRoute allowedRole="admin" />}>
+        <Route path="/plot" element={<AllProjectsPlotOverview />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
@@ -606,6 +832,7 @@ export default function App() {
           <Route path="master/plc" element={<PlcMaster />} />
           <Route path="master/plc/list" element={<PlcList />} />
           <Route path="master/plot" element={<PlotMaster />} />
+          <Route path="master/plot-detail" element={<PlotDetail />} />
           <Route path="master/plot/list" element={<PlotList />} />
           <Route path="master/bank" element={<AddBank />} />
           <Route path="master/bank/list" element={<BankList />} />
@@ -712,6 +939,10 @@ export default function App() {
           <Route path="accounts/credit-other-income" element={<CreditOtherIncome />} />
           <Route path="accounts/balance-sheet" element={<BalanceSheet />} />
 
+          {/* Admin Ledger Module Routes */}
+          <Route path="ledger" element={<Ledger />} />
+          <Route path="ledger/:tab" element={<Ledger />} />
+
           {/* Reports Module Routes */}
           <Route
             path="reports"
@@ -733,6 +964,8 @@ export default function App() {
             <Route path="overtime" element={<HrmsOvertime />} />
             <Route path="salary-structures" element={<HrmsSalaryStructures />} />
             <Route path="payroll" element={<HrmsPayroll />} />
+            <Route path="advances" element={<HrmsEmployeeAdvances />} />
+            <Route path="bonuses" element={<HrmsEmployeeBonuses />} />
             <Route path="payslips" element={<HrmsPayslips />} />
             <Route path="payroll-history" element={<HrmsPayrollHistory />} />
             <Route path="reports" element={<HrmsReports />} />

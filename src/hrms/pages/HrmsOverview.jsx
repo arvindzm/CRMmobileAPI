@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Users,
   UserCheck,
@@ -17,6 +17,8 @@ import { KpiCard, LoadingState, StatusBadge } from "../components/HrmsUi";
 import AttendanceCalendarGrid from "../components/AttendanceCalendarGrid";
 
 export default function HrmsOverview() {
+  const location = useLocation();
+  const basePath = location.pathname.startsWith("/office/hrms") ? "/office/hrms" : "/admin/hrms";
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -53,15 +55,15 @@ export default function HrmsOverview() {
 
     Promise.all([
       hrmsApi.getOverview(),
-      hrmsApi.listEmployees({ limit: 100 }),
-      hrmsApi.listDepartments({ activeOnly: "true" }),
-      hrmsApi.listSites({ activeOnly: "true" }),
-      hrmsApi.listAttendance({ workDate: today, limit: 100 }),
-      hrmsApi.listLeaves({ status: "Pending", limit: 10 }),
-      hrmsApi.listOvertime({ status: "Pending", limit: 10 }),
-      hrmsApi.listShifts({ activeOnly: "true" }),
-      hrmsApi.listHolidays({ year, activeOnly: "true" }),
-      hrmsApi.listAuditLogs({ limit: 8 }),
+      hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
+      hrmsApi.listDepartments({ activeOnly: "true" }).catch(() => ({ data: [] })),
+      hrmsApi.listSites({ activeOnly: "true" }).catch(() => ({ data: [] })),
+      hrmsApi.listAttendance({ workDate: today, limit: 100 }).catch(() => ({ data: [] })),
+      hrmsApi.listLeaves({ status: "Pending", limit: 10 }).catch(() => ({ data: [] })),
+      hrmsApi.listOvertime({ status: "Pending", limit: 10 }).catch(() => ({ data: [] })),
+      hrmsApi.listShifts({ activeOnly: "true" }).catch(() => ({ data: [] })),
+      hrmsApi.listHolidays({ year, activeOnly: "true" }).catch(() => ({ data: [] })),
+      hrmsApi.listAuditLogs({ limit: 8 }).catch(() => ({ data: [] })),
     ])
       .then(
         ([
@@ -216,7 +218,7 @@ export default function HrmsOverview() {
             Today&apos;s Attendance Snapshot ({today})
           </h2>
           <Link
-            to="/admin/hrms/attendance"
+            to={`${basePath}/attendance`}
             className="text-xs font-bold text-[#5A0000] hover:underline"
           >
             Open Attendance →
@@ -275,7 +277,7 @@ export default function HrmsOverview() {
               onChange={(e) => setCalMonthYear((p) => ({ ...p, year: Number(e.target.value) }))}
               className="w-20 px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
             />
-            <Link to="/admin/hrms/attendance" className="text-xs font-bold text-[#5A0000] hover:underline ml-1">
+            <Link to={`${basePath}/attendance`} className="text-xs font-bold text-[#5A0000] hover:underline ml-1">
               Full Attendance →
             </Link>
           </div>
@@ -300,7 +302,7 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <Building2 size={15} className="text-[#5A0000]" /> Department Summary
             </h2>
-            <Link to="/admin/hrms/departments" className="text-xs font-bold text-[#5A0000] hover:underline">
+            <Link to={`${basePath}/departments`} className="text-xs font-bold text-[#5A0000] hover:underline">
               Manage
             </Link>
           </div>
@@ -323,9 +325,6 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <MapPin size={15} className="text-[#5A0000]" /> Site-Wise Employee Summary
             </h2>
-            <Link to="/admin/hrms/sites" className="text-xs font-bold text-[#5A0000] hover:underline">
-              Manage
-            </Link>
           </div>
           {siteCounts.length === 0 ? (
             <p className="text-xs text-slate-400 py-4">No active sites.</p>
@@ -349,7 +348,7 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <PlaneTakeoff size={15} className="text-[#5A0000]" /> Pending Leave Approvals
             </h2>
-            <Link to="/admin/hrms/leaves" className="text-xs font-bold text-[#5A0000] hover:underline">
+            <Link to={`${basePath}/leaves`} className="text-xs font-bold text-[#5A0000] hover:underline">
               Review All
             </Link>
           </div>
@@ -375,7 +374,7 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <TimerReset size={15} className="text-[#5A0000]" /> Pending Overtime Approvals
             </h2>
-            <Link to="/admin/hrms/overtime" className="text-xs font-bold text-[#5A0000] hover:underline">
+            <Link to={`${basePath}/overtime`} className="text-xs font-bold text-[#5A0000] hover:underline">
               Review All
             </Link>
           </div>
@@ -404,7 +403,6 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <CalendarClock size={15} className="text-[#5A0000]" /> Active Shifts
             </h2>
-            <Link to="/admin/hrms/shifts" className="text-xs font-bold text-[#5A0000] hover:underline">View</Link>
           </div>
           {shifts.length === 0 ? (
             <p className="text-xs text-slate-400 py-4">No active shifts.</p>
@@ -425,7 +423,7 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <CalendarDays size={15} className="text-[#5A0000]" /> Upcoming Holidays
             </h2>
-            <Link to="/admin/hrms/holidays" className="text-xs font-bold text-[#5A0000] hover:underline">Calendar</Link>
+            <Link to={`${basePath}/holidays`} className="text-xs font-bold text-[#5A0000] hover:underline">Calendar</Link>
           </div>
           {upcomingHolidays.length === 0 ? (
             <p className="text-xs text-slate-400 py-4">No upcoming holidays.</p>
@@ -446,7 +444,7 @@ export default function HrmsOverview() {
             <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <ShieldCheck size={15} className="text-[#5A0000]" /> Recent Activities
             </h2>
-            <Link to="/admin/hrms/audit-logs" className="text-xs font-bold text-[#5A0000] hover:underline">Logs</Link>
+            <Link to={`${basePath}/audit-logs`} className="text-xs font-bold text-[#5A0000] hover:underline">Logs</Link>
           </div>
           {recentAudits.length === 0 ? (
             <p className="text-xs text-slate-400 py-4">No recent activities.</p>

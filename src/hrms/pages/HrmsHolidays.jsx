@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Plus, Edit3, PowerOff, X, CalendarDays, List } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 import {
   ConfirmDialog,
   EmptyState,
@@ -15,9 +16,9 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export default function HrmsHolidays() {
   const { me } = useOutletContext() || {};
-  const perms = me?.permissions || [];
-  const canManage =
-    perms.includes("hrms_holiday_manage") || me?.hrmsRole === "hr_super_admin";
+  const canCreate = hasHrmsAction(me, "hrms_holiday_create", "hrms_holiday_manage");
+  const canEdit = hasHrmsAction(me, "hrms_holiday_edit", "hrms_holiday_manage");
+  const canDelete = hasHrmsAction(me, "hrms_holiday_delete", "hrms_holiday_manage");
 
   const [view, setView] = useState("list");
   const [items, setItems] = useState([]);
@@ -113,7 +114,7 @@ export default function HrmsHolidays() {
             <option value="common">Common Only</option>
             {sites.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
           </select>
-          {canManage && (
+          {canCreate && (
             <button type="button" onClick={() => { setEditing(null); setForm(emptyForm); setModalOpen(true); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer">
               <Plus size={14} /> Add Holiday
             </button>
@@ -161,7 +162,7 @@ export default function HrmsHolidays() {
                 <th className="py-2.5 px-3">Applicable Site</th>
                 <th className="py-2.5 px-3">Description</th>
                 <th className="py-2.5 px-3">Status</th>
-                {canManage && <th className="py-2.5 px-3 text-right">Actions</th>}
+                {(canEdit || canDelete) && <th className="py-2.5 px-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -172,18 +173,20 @@ export default function HrmsHolidays() {
                   <td className="py-2.5 px-3">{h.siteId?.name || "All Sites (Common)"}</td>
                   <td className="py-2.5 px-3 text-slate-600">{h.description || "—"}</td>
                   <td className="py-2.5 px-3"><StatusBadge status={h.isActive ? "Active" : "Inactive"} /></td>
-                  {canManage && (
+                  {(canEdit || canDelete) && (
                     <td className="py-2.5 px-3 text-right space-x-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(h);
-                          setForm({ name: h.name, date: h.date, siteId: h.siteId?._id || "", description: h.description || "", isActive: Boolean(h.isActive) });
-                          setModalOpen(true);
-                        }}
-                        className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"
-                      ><Edit3 size={13} /></button>
-                      {h.isActive && (
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(h);
+                            setForm({ name: h.name, date: h.date, siteId: h.siteId?._id || "", description: h.description || "", isActive: Boolean(h.isActive) });
+                            setModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"
+                        ><Edit3 size={13} /></button>
+                      )}
+                      {h.isActive && canDelete && (
                         <button type="button" onClick={() => setConfirmDeactivate(h)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Deactivate">
                           <PowerOff size={13} />
                         </button>

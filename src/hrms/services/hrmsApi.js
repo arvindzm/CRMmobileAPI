@@ -42,6 +42,8 @@ export const hrmsApi = {
   // Employees
   listEmployees: (params) =>
     hrmsClient.get("/employees", { params }).then((r) => r.data),
+  listEmployeeLookup: () =>
+    hrmsClient.get("/employees/lookup").then((r) => r.data),
   listEligibleEmployeeUsers: (params) =>
     hrmsClient.get("/employees/eligible-users", { params }).then((r) => r.data),
   createEmployee: (payload) =>
@@ -178,6 +180,30 @@ export const hrmsApi = {
     hrmsClient.get("/payslips", { params }).then((r) => r.data),
   getPayslip: (id) =>
     hrmsClient.get(`/payslips/${id}`).then((r) => r.data),
+
+  // Employee Advances
+  listAdvances: (params) =>
+    hrmsClient.get("/advances", { params }).then((r) => r.data),
+  getEmployeeAdvanceSummary: (employeeId) =>
+    hrmsClient.get(`/advances/employee/${employeeId}/summary`).then((r) => r.data),
+  createAdvance: (payload) =>
+    hrmsClient.post("/advances", payload).then((r) => r.data),
+  reviewAdvance: (id, payload) =>
+    hrmsClient.put(`/advances/${id}/review`, payload).then((r) => r.data),
+  disburseAdvance: (id, payload) =>
+    hrmsClient.put(`/advances/${id}/disburse`, payload).then((r) => r.data),
+  cancelAdvance: (id, payload) =>
+    hrmsClient.put(`/advances/${id}/cancel`, payload || {}).then((r) => r.data),
+
+  // Employee Bonuses
+  listBonuses: (params) =>
+    hrmsClient.get("/bonuses", { params }).then((r) => r.data),
+  createBonus: (payload) =>
+    hrmsClient.post("/bonuses", payload).then((r) => r.data),
+  reviewBonus: (id, payload) =>
+    hrmsClient.put(`/bonuses/${id}/review`, payload).then((r) => r.data),
+  cancelBonus: (id, payload) =>
+    hrmsClient.put(`/bonuses/${id}/cancel`, payload || {}).then((r) => r.data),
 
   // Phase 5A: Reports
   getReport: (category, params) =>

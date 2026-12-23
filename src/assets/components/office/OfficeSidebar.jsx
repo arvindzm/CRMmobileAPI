@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import adiShaktiLogo from "../../adi-shakti-logo.png";
 import {
   Gauge,
   FolderKanban,
@@ -393,6 +394,125 @@ export const OFFICE_MODULE_DEFINITIONS = [
       },
     ],
   },
+  {
+    moduleKey: "hrms",
+    title: "HR Management",
+    icon: Building,
+    submodules: [
+      {
+        title: "Overview",
+        path: "/office/hrms",
+        icon: Gauge,
+        permissionKey: "hrms_overview_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Employees",
+        path: "/office/hrms/employees",
+        icon: Users,
+        permissionKey: "hrms_employee_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Departments",
+        path: "/office/hrms/departments",
+        icon: Building2,
+        permissionKey: "hrms_department_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Attendance",
+        path: "/office/hrms/attendance",
+        icon: UserCheck,
+        permissionKey: "hrms_attendance_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Leaves",
+        path: "/office/hrms/leaves",
+        icon: PlaneTakeoff,
+        permissionKey: "hrms_leave_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Holidays",
+        path: "/office/hrms/holidays",
+        icon: Layers,
+        permissionKey: "hrms_holiday_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Overtime",
+        path: "/office/hrms/overtime",
+        icon: Clock,
+        permissionKey: "hrms_overtime_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Salary Structures",
+        path: "/office/hrms/salary-structures",
+        icon: Landmark,
+        permissionKey: "hrms_salary_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Payroll",
+        path: "/office/hrms/payroll",
+        icon: HandCoins,
+        permissionKey: "hrms_payroll_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Employee Advances",
+        path: "/office/hrms/advances",
+        icon: HandCoins,
+        permissionKey: "hrms_advance_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Employee Bonus",
+        path: "/office/hrms/bonuses",
+        icon: HandCoins,
+        permissionKey: "hrms_bonus_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Payslips",
+        path: "/office/hrms/payslips",
+        icon: FileText,
+        permissionKey: "hrms_payslip_admin_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Payroll History",
+        path: "/office/hrms/payroll-history",
+        icon: FileText,
+        permissionKey: "hrms_payroll_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Reports",
+        path: "/office/hrms/reports",
+        icon: BarChart3,
+        permissionKey: "hrms_report_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Documents",
+        path: "/office/hrms/documents",
+        icon: FolderKanban,
+        permissionKey: "hrms_file_view",
+        altPermissionKey: "hrms_full_access",
+      },
+      {
+        title: "Audit Logs",
+        path: "/office/hrms/audit-logs",
+        icon: ShieldCheck,
+        permissionKey: "hrms_audit_view",
+        altPermissionKey: "hrms_full_access",
+      },
+    ],
+  },
 ];
 
 export default function OfficeSidebar({
@@ -484,12 +604,14 @@ export default function OfficeSidebar({
         {/* Sidebar Header */}
         <div className="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white text-[#5A0000] flex items-center justify-center font-black text-sm shadow">
-              A
-            </div>
+            <img
+              src={adiShaktiLogo}
+              alt="Adi Shakti"
+              className="w-8 h-8 object-contain rounded-lg bg-white p-0.5 shadow shrink-0"
+            />
             <div>
               <span className="font-extrabold text-sm tracking-wide block leading-none">
-                AUCTECH
+                ĀDI SHAKTI
               </span>
               <span className="text-[10px] text-white/70 font-semibold tracking-wider uppercase">
                 Office Workspace
@@ -601,7 +723,7 @@ export default function OfficeSidebar({
                 {isMenuOpen && (
                   <div className="pl-6 pr-1 space-y-1 py-1">
                     {item.submodules.map((sub) => {
-                      const SubIcon = sub.icon;
+                      const SubIcon = sub.icon || FileText;
                       const isSubActive =
                         location.pathname === sub.path ||
                         location.pathname.startsWith(`${sub.path}/`);

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { Plus, Edit3, PowerOff, Loader2, X, CalendarClock } from "lucide-react";
 import hrmsApi from "../services/hrmsApi";
+import { hasHrmsAction } from "../utils/hrmsPermissions";
 
 const DAYS = [
   { v: 1, l: "Mon" },
@@ -24,6 +26,10 @@ const emptyShift = {
 };
 
 export default function HrmsShifts() {
+  const { me } = useOutletContext() || {};
+  const canCreate = hasHrmsAction(me, "hrms_shift_create", "hrms_shift_manage");
+  const canEdit = hasHrmsAction(me, "hrms_shift_edit", "hrms_shift_manage");
+  const canDelete = hasHrmsAction(me, "hrms_shift_delete", "hrms_shift_manage");
   const [tab, setTab] = useState("shifts");
   const [shifts, setShifts] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -51,7 +57,7 @@ export default function HrmsShifts() {
       const [sRes, aRes, eRes] = await Promise.all([
         hrmsApi.listShifts(),
         hrmsApi.listShiftAssignments(),
-        hrmsApi.listEmployees({ limit: 100 }),
+        hrmsApi.listEmployeeLookup().catch(() => ({ data: [] })),
       ]);
       setShifts(sRes.data || []);
       setAssignments(aRes.data || []);
@@ -162,21 +168,25 @@ export default function HrmsShifts() {
         </div>
 
         {tab === "shifts" ? (
-          <button
-            type="button"
-            onClick={() => { setEditingShift(null); setShiftForm(emptyShift); setShiftModal(true); }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer"
-          >
-            <Plus size={14} /> Add Shift
-          </button>
+          canCreate && (
+            <button
+              type="button"
+              onClick={() => { setEditingShift(null); setShiftForm(emptyShift); setShiftModal(true); }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer"
+            >
+              <Plus size={14} /> Add Shift
+            </button>
+          )
         ) : (
-          <button
-            type="button"
-            onClick={() => setAssignModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer"
-          >
-            <CalendarClock size={14} /> Assign Shift
-          </button>
+          canCreate && (
+            <button
+              type="button"
+              onClick={() => setAssignModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5A0000] text-white text-xs font-bold cursor-pointer"
+            >
+              <CalendarClock size={14} /> Assign Shift
+            </button>
+          )
         )}
       </div>
 
@@ -216,25 +226,27 @@ export default function HrmsShifts() {
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-right space-x-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingShift(s);
-                        setShiftForm({
-                          code: s.code,
-                          name: s.name,
-                          startTime: s.startTime,
-                          endTime: s.endTime,
-                          graceMinutes: String(s.graceMinutes ?? 15),
-                          halfDayMinutes: String(s.halfDayMinutes ?? 240),
-                          workingDays: s.workingDays || [1, 2, 3, 4, 5, 6],
-                          isActive: Boolean(s.isActive),
-                        });
-                        setShiftModal(true);
-                      }}
-                      className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"
-                    ><Edit3 size={13} /></button>
-                    {s.isActive && (
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingShift(s);
+                          setShiftForm({
+                            code: s.code,
+                            name: s.name,
+                            startTime: s.startTime,
+                            endTime: s.endTime,
+                            graceMinutes: String(s.graceMinutes ?? 15),
+                            halfDayMinutes: String(s.halfDayMinutes ?? 240),
+                            workingDays: s.workingDays || [1, 2, 3, 4, 5, 6],
+                            isActive: Boolean(s.isActive),
+                          });
+                          setShiftModal(true);
+                        }}
+                        className="p-1.5 rounded-lg bg-sky-50 text-sky-700 cursor-pointer"
+                      ><Edit3 size={13} /></button>
+                    )}
+                    {s.isActive && canDelete && (
                       <button type="button" onClick={() => handleDeactivateShift(s)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Deactivate">
                         <PowerOff size={13} />
                       </button>
@@ -273,7 +285,7 @@ export default function HrmsShifts() {
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-right">
-                    {a.isActive && (
+                    {a.isActive && canDelete && (
                       <button type="button" onClick={() => handleDeactivateAssignment(a)} className="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer" title="Deactivate">
                         <PowerOff size={13} />
                       </button>
