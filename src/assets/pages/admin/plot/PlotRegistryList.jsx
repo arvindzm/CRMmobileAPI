@@ -12,6 +12,7 @@ import {
   Save,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 import RegistryDocumentPreview from "./RegistryDocumentPreview";
 import { exportRegistryToPDF, exportRegistryToWord } from "./registryExportUtils";
 
@@ -543,6 +544,7 @@ export default function PlotRegistryList() {
                             <FileDown className="w-3 h-3" />
                             <span>Word</span>
                           </button>
+                          {canPerform("saveRegistry") && (
                           <button
                             type="button"
                             onClick={() => openEditModal(r)}
@@ -552,6 +554,7 @@ export default function PlotRegistryList() {
                             <Edit2 className="w-3 h-3" />
                             <span>Edit</span>
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>

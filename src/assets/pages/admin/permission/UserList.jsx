@@ -31,21 +31,12 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
-import api, { API_ORIGIN } from "../../../../services/api";
+import api from "../../../../services/api";
 import PermissionNav from "./PermissionNav";
+import SecureImage from "../../../components/SecureImage";
+import { openStoredFile } from "../../../../services/secureFiles";
 import { getSessionCredentials } from "../../../../utils/sessionCredentialsStore";
 
-const resolveUploadUrl = (path) => {
-  if (!path) return "";
-  if (
-    path.startsWith("http://") ||
-    path.startsWith("https://") ||
-    path.startsWith("data:")
-  ) {
-    return path;
-  }
-  return `${API_ORIGIN}${path.startsWith("/") ? path : `/${path}`}`;
-};
 import { USER_TYPES } from "./AddUser";
 
 const ROLE_BADGE = {
@@ -749,25 +740,19 @@ export default function UserList() {
                       {/* 3. Full Name with photo */}
                       <td className="py-3 px-3.5">
                         <div className="flex items-center gap-2.5">
-                          {user.identity?.photo ? (
-                            <img
-                              src={resolveUploadUrl(user.identity.photo)}
-                              alt={user.name}
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                                if (e.currentTarget.nextSibling) {
-                                  e.currentTarget.nextSibling.style.display = "flex";
-                                }
-                              }}
-                              className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : null}
-                          <div
-                            style={{ display: user.identity?.photo ? "none" : "flex" }}
-                            className="w-8 h-8 rounded-full bg-[#6B1D2F]/10 text-[#6B1D2F] font-black text-xs items-center justify-center shrink-0"
-                          >
-                            {(user.name || "U").charAt(0).toUpperCase()}
-                          </div>
+                          <SecureImage
+                            src={user.identity?.photo}
+                            alt={user.name}
+                            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                            fallback={
+                              <div
+                                style={{ display: "flex" }}
+                                className="w-8 h-8 rounded-full bg-[#6B1D2F]/10 text-[#6B1D2F] font-black text-xs items-center justify-center shrink-0"
+                              >
+                                {(user.name || "U").charAt(0).toUpperCase()}
+                              </div>
+                            }
+                          />
                           <div>
                             <div className="font-extrabold text-slate-900">
                               {user.name}
@@ -1052,17 +1037,16 @@ export default function UserList() {
             {/* Header */}
             <div className="sticky top-0 bg-[#6B1D2F] px-6 py-4 flex items-center justify-between text-white z-10">
               <div className="flex items-center gap-3">
-                {viewModal.user.identity?.photo ? (
-                  <img
-                    src={resolveUploadUrl(viewModal.user.identity.photo)}
-                    alt={viewModal.user.name}
-                    className="w-14 h-14 rounded-full object-cover border-2 border-white/50 shadow-sm"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-white/20 text-white font-black text-lg flex items-center justify-center">
-                    {(viewModal.user.name || "U").charAt(0).toUpperCase()}
-                  </div>
-                )}
+                <SecureImage
+                  src={viewModal.user.identity?.photo}
+                  alt={viewModal.user.name}
+                  className="w-14 h-14 rounded-full object-cover border-2 border-white/50 shadow-sm"
+                  fallback={
+                    <div className="w-14 h-14 rounded-full bg-white/20 text-white font-black text-lg flex items-center justify-center">
+                      {(viewModal.user.name || "U").charAt(0).toUpperCase()}
+                    </div>
+                  }
+                />
                 <div>
                   <h3 className="text-base font-extrabold tracking-wide">
                     {viewModal.user.name}
@@ -1252,8 +1236,8 @@ export default function UserList() {
                 {viewModal.user.identity?.photo && (
                   <div className="mt-3 p-4 bg-slate-50 rounded-xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
-                      <img
-                        src={resolveUploadUrl(viewModal.user.identity.photo)}
+                      <SecureImage
+                        src={viewModal.user.identity.photo}
                         alt={viewModal.user.name}
                         className="w-28 h-28 rounded-xl object-cover border-2 border-slate-200 shadow-sm bg-white"
                       />
@@ -1267,9 +1251,8 @@ export default function UserList() {
                       </div>
                     </div>
                     <a
-                      href={resolveUploadUrl(viewModal.user.identity.photo)}
-                      target="_blank"
-                      rel="noreferrer"
+                      href="#"
+                      onClick={(e) => { e.preventDefault(); openStoredFile(viewModal.user.identity.photo); }}
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#6B1D2F] hover:underline"
                     >
                       <span>Open Full Image</span>
@@ -1286,9 +1269,8 @@ export default function UserList() {
                       <span>Uploaded Identity Document Scan</span>
                     </div>
                     <a
-                      href={resolveUploadUrl(viewModal.user.identity.documentScan)}
-                      target="_blank"
-                      rel="noreferrer"
+                      href="#"
+                      onClick={(e) => { e.preventDefault(); openStoredFile(viewModal.user.identity.documentScan); }}
                       className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-900 underline"
                     >
                       <span>Open Document</span>

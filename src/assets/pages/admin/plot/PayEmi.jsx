@@ -24,6 +24,7 @@ import {
   Check,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 const PAYMENT_MODES = [
   "Cash",
@@ -1081,6 +1082,7 @@ export default function PayEmi() {
                   >
                     Reset
                   </button>
+                  {canPerform("collectPayment") && (
                   <button
                     type="submit"
                     disabled={submittingPayment || financialSummary?.isFullyPaid}
@@ -1103,6 +1105,10 @@ export default function PayEmi() {
                       </>
                     )}
                   </button>
+                  )}
+                  {!(canPerform("collectPayment")) && (
+                    <p className="text-xs font-semibold text-slate-500">You can view EMI payments but cannot collect them.</p>
+                  )}
                 </div>
               </div>
             </form>
@@ -1364,7 +1370,7 @@ export default function PayEmi() {
                           >
                             <Eye size={16} />
                           </button>
-                          {p.status !== "Cancelled" && (
+                          {p.status !== "Cancelled" && canPerform("editPayment") && (
                             <>
                               <button
                                 type="button"
@@ -1374,6 +1380,7 @@ export default function PayEmi() {
                               >
                                 <Edit size={16} />
                               </button>
+                              {p.status !== "Rejected" && (
                               <button
                                 type="button"
                                 title="Cancel / Void Payment"
@@ -1385,6 +1392,7 @@ export default function PayEmi() {
                               >
                                 <Trash2 size={16} />
                               </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -1477,7 +1485,7 @@ export default function PayEmi() {
                           >
                             <Eye size={16} />
                           </button>
-                          {p.status !== "Cancelled" && (
+                          {p.status !== "Cancelled" && canPerform("editPayment") && (
                             <>
                               <button
                                 type="button"
@@ -1487,6 +1495,7 @@ export default function PayEmi() {
                               >
                                 <Edit size={16} />
                               </button>
+                              {p.status !== "Rejected" && (
                               <button
                                 type="button"
                                 title="Cancel / Void Payment"
@@ -1498,6 +1507,7 @@ export default function PayEmi() {
                               >
                                 <Trash2 size={16} />
                               </button>
+                              )}
                             </>
                           )}
                         </div>

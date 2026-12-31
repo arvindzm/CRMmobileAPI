@@ -24,6 +24,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 function fmtMoney(val) {
   if (val == null || val === "" || isNaN(Number(val))) return "₹ 0";
@@ -768,6 +769,7 @@ export default function CancelPlot() {
                         {fmtMoney(b.totalPaidAmount)}
                       </td>
                       <td className="px-4 py-3.5 text-center">
+                        {canPerform("cancelBooking") && (
                         <button
                           type="button"
                           onClick={() => handleOpenCancelModal(b)}
@@ -776,6 +778,7 @@ export default function CancelPlot() {
                           <Ban className="w-3.5 h-3.5" />
                           <span>Cancel Plot</span>
                         </button>
+                        )}
                       </td>
                     </tr>
                   ))}

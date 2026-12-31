@@ -19,6 +19,7 @@ import {
   Settings,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 import RegistryDocumentPreview from "./RegistryDocumentPreview";
 import { exportRegistryToPDF, exportRegistryToWord } from "./registryExportUtils";
 
@@ -515,6 +516,7 @@ export default function PlotRegistry({ listOnly = false }) {
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1e293b] tracking-tight">
           {listOnly ? "Plot Registry List" : "Plot Registry Management"}
         </h1>
+        {canPerform("editRegistryTemplate") && (
         <button
           type="button"
           onClick={openTemplateModal}
@@ -523,6 +525,7 @@ export default function PlotRegistry({ listOnly = false }) {
           <Settings className="w-4 h-4 text-[#701a28]" />
           <span>Manage RERA & Legal Template</span>
         </button>
+        )}
       </div>
 
       {/* ── CARD 1: Find Plot for Registry (Matching Reference Image) ────────── */}
@@ -1282,6 +1285,7 @@ export default function PlotRegistry({ listOnly = false }) {
                   <Eye className="w-4 h-4" />
                   <span>Preview A4 Document</span>
                 </button>
+                {canPerform("saveRegistry") && (
                 <button
                   type="submit"
                   disabled={saving}
@@ -1294,6 +1298,10 @@ export default function PlotRegistry({ listOnly = false }) {
                   )}
                   <span>{editingId ? "Update Registry Record" : "Save Registry Record"}</span>
                 </button>
+                )}
+                {!(canPerform("saveRegistry")) && (
+                  <p className="text-xs font-semibold text-slate-500">You can view registries but cannot save them. The System Administrator can grant the Create / Update Registry permission.</p>
+                )}
               </div>
             </div>
           </div>
@@ -1447,6 +1455,7 @@ export default function PlotRegistry({ listOnly = false }) {
                           <FileDown className="w-3 h-3" />
                           <span>Word</span>
                         </button>
+                        {canPerform("saveRegistry") && (
                         <button
                           type="button"
                           onClick={() => loadRegistryIntoForm(r)}
@@ -1455,6 +1464,7 @@ export default function PlotRegistry({ listOnly = false }) {
                           <Edit2 className="w-3 h-3" />
                           <span>Edit</span>
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>

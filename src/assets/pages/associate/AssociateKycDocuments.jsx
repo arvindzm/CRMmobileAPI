@@ -13,7 +13,8 @@ import {
   X,
   RefreshCw,
 } from "lucide-react";
-import api, { API_ORIGIN } from "../../../services/api";
+import api from "../../../services/api";
+import { useFileUrl } from "../../../services/secureFiles";
 
 const RELATION_OPTIONS = [
   "Father",
@@ -192,14 +193,17 @@ export default function AssociateKycDocuments({ associateId, onKycUpdated }) {
     if (statusMessage.text) setStatusMessage({ type: "", text: "" });
   };
 
+  // Saved KYC images are private: loaded with the login token (one hook per fixed field).
+  const savedUrls = {
+    aadharFront: useFileUrl(savedDocs.aadharFront),
+    aadharBack: useFileUrl(savedDocs.aadharBack),
+    panImage: useFileUrl(savedDocs.panImage),
+    profilePic: useFileUrl(savedDocs.profilePic),
+    signature: useFileUrl(savedDocs.signature),
+  };
   const getPreviewSrc = (fieldKey) => {
     if (localPreviews[fieldKey]) return localPreviews[fieldKey];
-    if (savedDocs[fieldKey]) {
-      return savedDocs[fieldKey].startsWith("http")
-        ? savedDocs[fieldKey]
-        : `${API_ORIGIN}${savedDocs[fieldKey]}`;
-    }
-    return "";
+    return savedUrls[fieldKey] || "";
   };
 
   const handleSubmit = async (e) => {

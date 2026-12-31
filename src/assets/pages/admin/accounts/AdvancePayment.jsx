@@ -10,7 +10,8 @@ import {
   Building2,
   Contact,
 } from "lucide-react";
-import api, { API_ORIGIN } from "../../../../services/api";
+import api from "../../../../services/api";
+import { useFileUrl } from "../../../../services/secureFiles";
 
 export default function AdvancePayment() {
   const [associates, setAssociates] = useState([]);
@@ -211,15 +212,8 @@ export default function AdvancePayment() {
     }
   };
 
-  const profileImgSrc = selectedMember?.profilePic
-    ? selectedMember.profilePic.startsWith("http")
-      ? selectedMember.profilePic
-      : `${API_ORIGIN}${
-          selectedMember.profilePic.startsWith("/")
-            ? selectedMember.profilePic
-            : `/${selectedMember.profilePic}`
-        }`
-    : "";
+  // Associate profile photos are private KYC files, loaded with the login token.
+  const profileImgSrc = useFileUrl(selectedMember?.profilePic || "");
 
   return (
     <div className="p-4 sm:p-6 space-y-5 bg-slate-50 min-h-full">

@@ -22,21 +22,11 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import api, { API_ORIGIN } from "../../../../services/api";
+import api from "../../../../services/api";
+import SecureImage from "../../../components/SecureImage";
+import { openStoredFile } from "../../../../services/secureFiles";
 import PermissionNav from "./PermissionNav";
 import { setSessionCredentials } from "../../../../utils/sessionCredentialsStore";
-
-const resolveUploadUrl = (path) => {
-  if (!path) return "";
-  if (
-    path.startsWith("http://") ||
-    path.startsWith("https://") ||
-    path.startsWith("data:")
-  ) {
-    return path;
-  }
-  return `${API_ORIGIN}${path.startsWith("/") ? path : `/${path}`}`;
-};
 
 // 11 Exact Office User Types as specified by business requirements
 export const USER_TYPES = [
@@ -989,8 +979,8 @@ Password: ${credentialsModal.password}`;
                   <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 flex flex-col items-center justify-center gap-2.5 bg-slate-50/60 relative group hover:border-[#B4832C]/50 transition-colors">
                     <div className="w-20 h-20 rounded-full bg-slate-200/80 border border-slate-300 flex items-center justify-center overflow-hidden shadow-inner">
                       {formData.photo ? (
-                        <img
-                          src={resolveUploadUrl(formData.photo)}
+                        <SecureImage
+                          src={formData.photo}
                           alt="Employee preview"
                           className="w-full h-full object-cover"
                         />
@@ -1077,9 +1067,8 @@ Password: ${credentialsModal.password}`;
                     <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-1">
                       <FileText size={12} />
                       <a
-                        href={formData.documentScan}
-                        target="_blank"
-                        rel="noreferrer"
+                        href="#"
+                        onClick={(e) => { e.preventDefault(); openStoredFile(formData.documentScan); }}
                         className="underline hover:text-emerald-900"
                       >
                         View Uploaded Document Scan

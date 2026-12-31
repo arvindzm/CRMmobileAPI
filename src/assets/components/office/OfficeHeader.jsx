@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import adiShaktiLogo from "../../adi-shakti-logo.png";
+import SecureImage from "../SecureImage";
 import {
   Menu,
   LogOut,
@@ -97,17 +98,16 @@ export default function OfficeHeader({
 
           {/* User Profile Card */}
           <div className="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-slate-200">
-            {currentUser.identity?.photo ? (
-              <img
-                src={currentUser.identity.photo}
-                alt={currentUser.name}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-slate-200 shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#5A0000]/10 text-[#5A0000] font-black text-xs sm:text-sm flex items-center justify-center shrink-0 border border-[#5A0000]/20">
-                {(currentUser.name || "U").charAt(0).toUpperCase()}
-              </div>
-            )}
+            <SecureImage
+              src={currentUser.identity?.photo}
+              alt={currentUser.name}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-slate-200 shrink-0"
+              fallback={
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#5A0000]/10 text-[#5A0000] font-black text-xs sm:text-sm flex items-center justify-center shrink-0 border border-[#5A0000]/20">
+                  {(currentUser.name || "U").charAt(0).toUpperCase()}
+                </div>
+              }
+            />
 
             <div className="text-left hidden sm:block">
               <div className="text-xs font-black text-slate-900 leading-tight">

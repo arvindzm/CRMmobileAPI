@@ -22,19 +22,7 @@ import {
 } from "lucide-react";
 import { OFFICE_MODULE_DEFINITIONS } from "../../components/office/OfficeSidebar";
 import hrmsApi from "../../../hrms/services/hrmsApi";
-import { API_ORIGIN } from "../../../services/api";
-
-const resolvePhotoUrl = (path) => {
-  if (!path) return "";
-  if (
-    path.startsWith("http://") ||
-    path.startsWith("https://") ||
-    path.startsWith("data:")
-  ) {
-    return path;
-  }
-  return `${API_ORIGIN}${path.startsWith("/") ? path : `/${path}`}`;
-};
+import SecureImage from "../../components/SecureImage";
 
 const formatTime = (iso) => {
   if (!iso) return "—";
@@ -166,7 +154,7 @@ export default function OfficeDashboard() {
   const displayDesig = emp?.designation || currentUser.userType || "Staff";
   const displayJoining = emp?.joiningDate || currentUser.joiningDate || "—";
   const displaySite = emp?.siteId?.name || "Not Assigned";
-  const photoUrl = resolvePhotoUrl(currentUser.identity?.photo);
+  const photoPath = currentUser.identity?.photo || "";
 
   const todayStatusLabel = todayRecord?.checkOutAt
     ? "Checked Out"
@@ -180,17 +168,16 @@ export default function OfficeDashboard() {
       <div className="bg-gradient-to-r from-[#5A0000] via-[#6B0F12] to-[#7B1113] rounded-2xl p-5 sm:p-7 text-white shadow-md relative overflow-hidden">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
-            {photoUrl ? (
-              <img
-                src={photoUrl}
-                alt={displayName}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white/30 shadow-sm shrink-0 bg-white/10"
-              />
-            ) : (
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/25 text-white font-black text-xl flex items-center justify-center shrink-0">
-                {displayName.charAt(0).toUpperCase()}
-              </div>
-            )}
+            <SecureImage
+              src={photoPath}
+              alt={displayName}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white/30 shadow-sm shrink-0 bg-white/10"
+              fallback={
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/25 text-white font-black text-xl flex items-center justify-center shrink-0">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+              }
+            />
 
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">

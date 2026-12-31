@@ -39,6 +39,7 @@ import {
   CheckCheck,
 } from "lucide-react";
 import api, { API_ORIGIN } from "../../../services/api";
+import { useFileUrl } from "../../../services/secureFiles";
 import AssociateKycDocuments from "./AssociateKycDocuments";
 import AssociateRegistration from "./AssociateRegistration";
 import AssociateBookingList from "./AssociateBookingList";
@@ -62,7 +63,9 @@ export default function AssociateDashboard() {
       ""
     ).toUpperCase()
   );
-  const [profilePicUrl, setProfilePicUrl] = useState("");
+  // Stored path (or a local preview); private KYC files are loaded with the login token.
+  const [profilePicPath, setProfilePicUrl] = useState("");
+  const profilePicUrl = useFileUrl(profilePicPath);
   const [kycStatus, setKycStatus] = useState("Pending");
   const [bankInfo, setBankInfo] = useState({
     bankName: "",

@@ -12,6 +12,7 @@ import {
   Save,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 function fmtNum(val) {
   if (val == null || val === "" || isNaN(Number(val))) return "0";
@@ -698,6 +699,7 @@ export default function PlotStatus() {
                           >
                             {p.status}
                           </span>
+                          {canPerform("changePlotStatus") && (
                           <button
                             type="button"
                             onClick={() => openStatusModal(p)}
@@ -706,6 +708,7 @@ export default function PlotStatus() {
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>

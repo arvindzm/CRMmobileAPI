@@ -22,6 +22,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function fmtMoney(val) {
@@ -1096,6 +1097,7 @@ export default function PayPlotAmount() {
 
               {/* Submit Buttons */}
               <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
+                {canPerform("collectPayment") && (
                 <button
                   type="submit"
                   disabled={submittingPayment}
@@ -1113,6 +1115,10 @@ export default function PayPlotAmount() {
                     </>
                   )}
                 </button>
+                )}
+                {!(canPerform("collectPayment")) && (
+                  <p className="text-xs font-semibold text-slate-500">You can view payments but cannot collect them. The System Administrator can grant the Collect Payment permission.</p>
+                )}
 
                 <button
                   type="button"
@@ -1302,7 +1308,7 @@ export default function PayPlotAmount() {
                           </button>
 
                           {/* Edit Button */}
-                          {pay.status !== "Cancelled" && (
+                          {pay.status !== "Cancelled" && canPerform("editPayment") && (
                             <button
                               title="Edit Details"
                               onClick={() =>
@@ -1326,8 +1332,8 @@ export default function PayPlotAmount() {
                             </button>
                           )}
 
-                          {/* Cancel Button */}
-                          {pay.status !== "Cancelled" && (
+                          {/* Cancel Button (a rejected payment is already reversed) */}
+                          {pay.status !== "Cancelled" && pay.status !== "Rejected" && canPerform("editPayment") && (
                             <button
                               title="Cancel / Void Payment"
                               onClick={() => {

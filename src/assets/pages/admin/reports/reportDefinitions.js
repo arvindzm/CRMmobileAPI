@@ -256,6 +256,7 @@ export const REPORT_DEFINITIONS = [
       { key: "paymentMode", label: "Mode", sortable: true, optional: true },
       { key: "amount", label: "Amount", format: "currency", align: "right", sortable: true, sumTotal: true },
       { key: "status", label: "Status", format: "badge", sortable: true },
+      { key: "countedAs", label: "Counted As", sortable: true },
     ],
   },
   {

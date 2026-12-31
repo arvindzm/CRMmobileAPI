@@ -1,16 +1,26 @@
 import axios from "axios";
 
-// Dynamically resolve API URL so that localhost, 127.0.0.1, LAN IP (192.168.x.x),
-// and cross-device testing all route to the actual host without "Network Error"
+// Which backend to call:
+//  1. VITE_API_URL, when it is a real (non-localhost) address: the live site.
+//     Set it before "npm run build", e.g. https://your-api.onrender.com/api
+//  2. Page opened by LAN IP (phone, another PC): the same host on port 5001.
+//  3. Otherwise VITE_API_URL or the local backend.
+const isLocalHost = (hostname) => hostname === "localhost" || hostname === "127.0.0.1";
+
 const resolveApiBaseUrl = () => {
+  const configured = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+
+  if (configured && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configured)) {
+    return configured;
+  }
+
   if (typeof window !== "undefined" && window.location) {
     const { hostname, protocol } = window.location;
-    // When accessing via network IP or domain (from phone, another PC, etc.)
-    if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
+    if (hostname && !isLocalHost(hostname)) {
       return `${protocol}//${hostname}:5001/api`;
     }
   }
-  return import.meta.env.VITE_API_URL || "http://localhost:5001/api";
+  return configured || "http://localhost:5001/api";
 };
 
 export const API_BASE_URL = resolveApiBaseUrl();

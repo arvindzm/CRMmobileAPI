@@ -17,6 +17,7 @@ import {
   Printer,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 function getTodayDateStr() {
   return new Date().toISOString().slice(0, 10);
@@ -733,6 +734,7 @@ export default function HoldPlot({ listOnly = false }) {
 
                 {/* Confirm Hold Plot Button */}
                 <div className="flex items-end">
+                  {canPerform("createHold") && (
                   <button
                     type="submit"
                     disabled={submitting || (lookedUpPlot && lookedUpPlot.status !== "Available")}
@@ -745,6 +747,10 @@ export default function HoldPlot({ listOnly = false }) {
                     )}
                     <span>Confirm Hold Plot</span>
                   </button>
+                  )}
+                  {!(canPerform("createHold")) && (
+                    <p className="text-xs font-semibold text-slate-500">You can view holds but cannot create one. The System Administrator can grant the Create Hold permission.</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -932,6 +938,7 @@ export default function HoldPlot({ listOnly = false }) {
                         <div className="flex items-center justify-center gap-1.5 flex-wrap">
                           {(rec.status === "Pending" || rec.status === "Inquiry") && (
                             <>
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -940,6 +947,8 @@ export default function HoldPlot({ listOnly = false }) {
                               >
                                 Approve
                               </button>
+                              )}
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -948,11 +957,13 @@ export default function HoldPlot({ listOnly = false }) {
                               >
                                 Reject
                               </button>
+                              )}
                             </>
                           )}
 
                           {rec.status === "Approved" && (
                             <>
+                              {canPerform("convertHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -961,6 +972,8 @@ export default function HoldPlot({ listOnly = false }) {
                               >
                                 Convert to Book
                               </button>
+                              )}
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -970,6 +983,7 @@ export default function HoldPlot({ listOnly = false }) {
                                 <Unlock className="w-3 h-3" />
                                 <span>Release</span>
                               </button>
+                              )}
                             </>
                           )}
 

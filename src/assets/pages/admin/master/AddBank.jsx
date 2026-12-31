@@ -150,6 +150,7 @@ export default function AddBank() {
   }, [editId]);
 
   // Handle Associate Selection
+  const unmaskedOnly = (v) => (v && !/X{2,}/.test(String(v)) ? v : "");
   const handleSelectAssociate = (assoc) => {
     setSelectedAssociate(assoc);
     setAssociateQuery("");
@@ -162,8 +163,9 @@ export default function AddBank() {
       email: prev.email || assoc.email || "",
       // If associate already had bank data in profile, pre-fill if current fields are empty
       bankName: prev.bankName || assoc.existingBank?.bankName || "",
-      accountNumber: prev.accountNumber || assoc.existingBank?.accountNumber || "",
-      ifscCode: prev.ifscCode || assoc.existingBank?.ifscCode || "",
+      // The search returns masked account/IFSC values: never pre-fill them.
+      accountNumber: prev.accountNumber || unmaskedOnly(assoc.existingBank?.accountNumber),
+      ifscCode: prev.ifscCode || unmaskedOnly(assoc.existingBank?.ifscCode),
       branch: prev.branch || assoc.existingBank?.branch || "",
     }));
   };

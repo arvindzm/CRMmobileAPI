@@ -15,6 +15,7 @@ import {
   Timer,
 } from "lucide-react";
 import api from "../../../../services/api";
+import { canPerform } from "../../../../utils/officePermissions";
 
 function fmtMoney(val) {
   if (val == null || val === "" || isNaN(Number(val))) return "₹ 0";
@@ -748,6 +749,7 @@ export default function PlotHoldList() {
                         <div className="flex items-center justify-center gap-1.5">
                           {rec.status === "Pending" && (
                             <>
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -756,6 +758,8 @@ export default function PlotHoldList() {
                               >
                                 Approve
                               </button>
+                              )}
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -764,11 +768,13 @@ export default function PlotHoldList() {
                               >
                                 Reject
                               </button>
+                              )}
                             </>
                           )}
 
                           {rec.status === "Approved" && (
                             <>
+                              {canPerform("convertHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -777,6 +783,8 @@ export default function PlotHoldList() {
                               >
                                 Book
                               </button>
+                              )}
+                              {canPerform("approveHold") && (
                               <button
                                 type="button"
                                 disabled={isBusy}
@@ -786,6 +794,7 @@ export default function PlotHoldList() {
                                 <Unlock className="w-3 h-3" />
                                 <span>Release</span>
                               </button>
+                              )}
                             </>
                           )}
 
